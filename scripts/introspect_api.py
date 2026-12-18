@@ -1,28 +1,34 @@
-"""Introspect the *installed* SolidWorks type libraries.
+"""Introspect the *installed* SolidWorks type libraries (no registry needed).
 
-Generates win32com early-binding wrappers directly from the .tlb files shipped
-with this SolidWorks install. The generated modules are version-exact ground
-truth for SW2026 (typelib v22) -- better than web docs, which may describe a
-different release. We read real signatures from there before calling fragile
-multi-arg methods like FeatureExtrusion3 (24 params).
+Reads the .tlb files shipped with this SolidWorks install directly with
+pythoncom.LoadTypeLib. This is version-exact ground truth for the attached
+release (v27 for SOLIDWORKS 2019) -- better than web docs, which may describe
+a different release. Read real signatures here before calling fragile
+multi-arg methods like FeatureExtrusion3 (23 params).
 
-GetActiveObject's dispatch wrapper does not expose GetTypeInfo() on this build,
-so we load the typelibs from disk instead of from the running object.
+Usage:
+    python scripts/introspect_api.py
+    python scripts/introspect_api.py --sw-dir "D:\\Program Files\\SOLIDWORKS Corp\\SOLIDWORKS"
+    python scripts/introspect_api.py --year 2019
 """
 
+import argparse
+import glob
+import os
 import sys
 
 import pythoncom
-from win32com.client import gencache
 
-SW_DIR = r"C:\Program Files\Dassault Systemes\SOLIDWORKS 3DEXPERIENCE R2026x\SOLIDWORKS"
-
-# Order matters: constants first, then the main interface library.
-TLBS = [
-    SW_DIR + r"\swconst.tlb",
-    SW_DIR + r"\swpublished.tlb",
-    SW_DIR + r"\sldworks.tlb",
+# Common layouts: standard install and 3DEXPERIENCE installs.
+SEARCH_GLOBS = [
+    r"C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS",
+    r"C:\Program Files\Dassault Systemes\SOLIDWORKS *",
+    r"C:\Program Files\Dassault Systemes\SOLIDWORKS 3DEXPERIENCE R*",
+    r"D:\Program Files\SOLIDWORKS Corp\SOLIDWORKS",
+    r"D:\Program Files\Dassault Systemes\SOLIDWORKS *",
 ]
+
+TLB_NAMES = ["swconst.tlb", "swpublished.tlb", "sldworks.tlb"]
 
 WANTED_CONSTANTS = [
     "swDocPART",
@@ -31,30 +37,80 @@ WANTED_CONSTANTS = [
     "swEndCondBlind",
     "swStartSketchPlane",
     "swDefaultTemplatePart",
+    "swDefaultTemplateAssembly",
+    "swDefaultTemplateDrawing",
     "swThisConfiguration",
     "swSelDATUMPLANES",
 ]
 
 
-def main() -> int:
-    print(f"gen_py path: {gencache.GetGeneratePath()}")
-    for path in TLBS:
+def discover_sw_dir(explicit=None, year=None):
+    """Find the install directory that owns the three type libraries."""
+    candidates = []
+    if explicit:
+        candidates.append(explicit)
+    for pattern in SEARCH_GLOBS:
+        candidates.extend(sorted(glob.glob(pattern)))
+    seen = set()
+    for path in candidates:
+        path = os.path.normpath(path)
+        if path in seen:
+            continue
+        seen.add(path)
+        if all(os.path.isfile(os.path.join(path, name)) for name in TLB_NAMES):
+            if year is not None and str(year) not in path:
+                continue
+            return path
+    raise SystemExit(
+        "Could not find a SolidWorks install directory containing "
+        + ", ".join(TLB_NAMES)
+        + ". Pass --sw-dir explicitly."
+    )
+
+
+def enum_values(tlb):
+    """Return {enum member name: (value, enum type name)} from a type library."""
+    out = {}
+    for index in range(tlb.GetTypeInfoCount()):
+        info = tlb.GetTypeInfo(index)
+        attr = info.GetTypeAttr()
+        if getattr(attr, "typekind", None) != 0:  # TKIND_ENUM
+            continue
+        enum_name = tlb.GetDocumentation(index)[0]
+        for var_index in range(attr.cVars):
+            desc = info.GetVarDesc(var_index)
+            name = info.GetNames(desc.memid)[0]
+            if name:
+                out[name] = (desc.value, enum_name)
+    return out
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sw-dir", help="SolidWorks install directory (contains sldworks.tlb)")
+    parser.add_argument("--year", help="prefer an install path containing this year, e.g. 2019")
+    args = parser.parse_args(argv)
+
+    sw_dir = discover_sw_dir(args.sw_dir, args.year)
+    print(f"SolidWorks directory: {sw_dir}")
+
+    constants = {}
+    for name in TLB_NAMES:
+        path = os.path.join(sw_dir, name)
         tlb = pythoncom.LoadTypeLib(path)
         attr = tlb.GetLibAttr()  # (guid, lcid, syskind, major, minor, flags)
         guid, lcid, major, minor = attr[0], attr[1], attr[3], attr[4]
-        mod = gencache.EnsureModule(guid, lcid, major, minor)
         print(f"OK {path}")
-        print(f"   guid={guid} ver={major}.{minor} module={getattr(mod, '__name__', None)}")
+        print(f"   guid={guid} ver={major}.{minor}")
+        if name == "swconst.tlb":
+            constants = enum_values(tlb)
 
-    import win32com.client
-
-    consts = win32com.client.constants
     for name in WANTED_CONSTANTS:
-        try:
-            print(f"  const {name} = {getattr(consts, name)}")
-        except Exception as exc:  # noqa: BLE001
-            print(f"  const {name} -> NOT FOUND ({exc})")
-
+        hit = constants.get(name)
+        if hit is None:
+            print(f"  const {name} -> NOT FOUND")
+        else:
+            print(f"  const {name} = {hit[0]}  ({hit[1]})")
     return 0
 
 
