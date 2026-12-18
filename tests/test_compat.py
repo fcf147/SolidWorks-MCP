@@ -20,6 +20,11 @@ def test_support_gate():
         compat.require_supported("22.0.0")
 
 
+def test_legacy_signatures():
+    assert compat.legacy_signatures("27.5.0")
+    assert not compat.legacy_signatures("34.4.0")
+
+
 def test_feature_gate():
     compat.require_feature("27.5.0", "modeled_thread")
     with pytest.raises(SolidWorksError, match="2025"):
