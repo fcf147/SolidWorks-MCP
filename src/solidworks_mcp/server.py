@@ -1116,6 +1116,82 @@ async def open_part(path: str, allow_large: bool = False) -> dict:
     return await _call(_session.open_part, path, allow_large)
 
 
+# --- configurations and custom properties ------------------------------------
+
+
+@mcp.tool()
+async def list_configurations() -> dict:
+    """List the current part's or assembly's configurations.
+
+    Returns the active configuration and, for each configuration, its name,
+    whether it is active, its comment, description and whether it is derived
+    from a parent configuration.
+    """
+    return await _call(_session.list_configurations)
+
+
+@mcp.tool()
+async def add_configuration(name: str, comment: str = "", parent: str | None = None,
+                            description: str = "") -> dict:
+    """Add a configuration to the current part or assembly.
+
+    parent optionally names an existing configuration to derive the new one
+    from; the derived configuration inherits its parent's features and can
+    override dimensions. The new configuration is not activated: call
+    activate_configuration(name), change dimensions with set_dimension (they
+    then apply to that configuration only), and switch back to compare.
+    """
+    return await _call(_session.add_configuration, name, comment, parent, description)
+
+
+@mcp.tool()
+async def activate_configuration(name: str) -> dict:
+    """Make a configuration of the current part or assembly active.
+
+    Subsequent set_dimension/set_equation calls and mass-property measurements
+    use this configuration. Returns the active configuration name, the list of
+    configurations and, for a part, the measured mass properties.
+    """
+    return await _call(_session.activate_configuration, name)
+
+
+@mcp.tool()
+async def delete_configuration(name: str) -> dict:
+    """Delete a configuration that is not active from the current part or assembly."""
+    return await _call(_session.delete_configuration, name)
+
+
+@mcp.tool()
+async def list_custom_properties(configuration: str | None = None) -> dict:
+    """List custom properties: document-level by default, or one configuration's.
+
+    Pass configuration="<name>" for properties stored on that configuration.
+    Each property has name, type ('text', 'number', 'double', 'yesno', 'date'),
+    value and resolved (with linked properties evaluated).
+    """
+    return await _call(_session.list_custom_properties, configuration)
+
+
+@mcp.tool()
+async def set_custom_property(name: str, value: str | int | float | bool,
+                              property_type: str = "text", configuration: str | None = None,
+                              overwrite: bool = True) -> dict:
+    """Set a custom property on the document, or on one of its configurations.
+
+    property_type: 'text' (default), 'number' (whole), 'double', 'yesno' or
+    'date'. configuration=None writes document-level properties; a configuration
+    name writes that configuration's properties. With overwrite=False an
+    existing property is refused instead of replaced.
+    """
+    return await _call(_session.set_custom_property, name, value, property_type, configuration, overwrite)
+
+
+@mcp.tool()
+async def delete_custom_property(name: str, configuration: str | None = None) -> dict:
+    """Delete a custom property from the document or from one configuration."""
+    return await _call(_session.delete_custom_property, name, configuration)
+
+
 # --- assemblies ---------------------------------------------------------------
 
 
@@ -1149,15 +1225,19 @@ async def save_assembly(path: str) -> dict:
 
 @mcp.tool()
 async def insert_component(path: str, x_mm: float = 0.0, y_mm: float = 0.0,
-                           z_mm: float = 0.0, fixed: bool | None = None) -> dict:
+                           z_mm: float = 0.0, fixed: bool | None = None,
+                           configuration: str | None = None) -> dict:
     """Insert a .sldprt, or a .sldasm as a sub-assembly, with its ORIGIN at (x, y, z) mm.
 
     The part's own origin lands exactly on that point, and the placement is read
     back and verified. fixed=True pins the component; fixed=False leaves it free
     for mates. The default fixes only the FIRST component, giving the assembly a
-    ground to build against. Returns the component's name, placement and box.
+    ground to build against. configuration optionally chooses which configuration
+    of the part or sub-assembly to insert (see list_configurations); the result
+    includes the inserted component's configuration. Returns the component's
+    name, placement and box.
     """
-    return await _call(_session.insert_component, path, x_mm, y_mm, z_mm, fixed)
+    return await _call(_session.insert_component, path, x_mm, y_mm, z_mm, fixed, configuration)
 
 
 @mcp.tool()
@@ -1310,6 +1390,10 @@ def main() -> None:
             sys.exit(_worker.submit(lambda: run_selftest(_session)).result())
     finally:
         if _worker is not None:
+            try:
+                _worker.submit(_session.shutdown).result(timeout=5)
+            except Exception:  # noqa: BLE001 - never let cleanup hide the server's exit
+                pass
             _worker.shutdown()
 
 

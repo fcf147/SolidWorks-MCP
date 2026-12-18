@@ -313,6 +313,18 @@ stray drag in SolidWorks can change the part.
   profile lies on a face. Change the person's dimensions with
   `set_dimension` (names from `read_sketch` or `list_dimensions`). Their
   planes work by name in `add_mirror` and `cut_profile_through_plane`.
+- **Size variants in one file**: `add_configuration("Tall", parent="Default")`
+  creates a derived configuration without changing the active one. Then
+  `activate_configuration("Tall")`, change its dimensions with `set_dimension`
+  (those values belong to that configuration only), and `activate_configuration`
+  back to compare by `get_mass_properties`. `add_configuration` without `parent`
+  starts an independent configuration; `delete_configuration` only deletes a
+  configuration that is not active.
+- **Part metadata**: `set_custom_property("PartNumber", "PN-001")` writes a
+  document-level property; add `configuration="Tall"` for a configuration-specific
+  property. Types are `text`, `number`, `double`, `yesno` and `date`.
+  `list_custom_properties` reads them back with the value and its resolved
+  value; `delete_custom_property` removes one.
 
 ## 5. 3D printing
 
@@ -371,6 +383,11 @@ a proven battery socket:
   arbitrary planes (a person's planes work in `add_mirror` and
   `cut_profile_through_plane`), free arcs inside polygon profiles (round corners with
   `corner_radii_mm`; other curves need revolves, splines, slots or holes).
+- Modeled threads (`add_thread`, `add_hole_wizard(..., thread="modeled")`) need
+  SolidWorks' optional Thread Profiles library installed and its folder set
+  under Tools > Options > System Options > File Locations > Thread Profiles.
+  Without it the tool refuses with a message naming the missing library, and
+  the selftest reports that check as SKIP rather than failing the installation.
 - SolidWorks' memory grows over long sessions. If it warns about low memory,
   save your work and restart SolidWorks. Never restart it during a run: the COM
   connection breaks and every later call fails.

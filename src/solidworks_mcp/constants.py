@@ -33,6 +33,11 @@ FEATURE_ERRORS = {
     46: "over-defined: it fights another mate",
     47: "ill-defined",
     48: "broken: a face or edge it used is gone",
+    # SOLIDWORKS 2019 reports a mate whose referenced face or edge was
+    # deleted and made again as swSketchErrorExtRefFail (51), not as
+    # swFeatureErrorMateBroken (48). Verified live in both coincident and
+    # concentric mates on 2019 SP5.
+    51: "broken: a face or edge it used is gone",
 }
 
 # swFeatureFilletType_e
@@ -233,6 +238,16 @@ SW_TOGGLE_DISPLAY_PLANES = 5       # swDisplayPlanes: a document's View > Planes
 # swMultiCAD_Enable3DInterconnect: with it on, an imported assembly arrives as ONE
 # wrapped sub-assembly, so its parts cannot be listed or mated (verified)
 SW_TOGGLE_3D_INTERCONNECT = 691
+
+# swCustomInfoType_e -- ICustomPropertyManager.Add3/GetType2 type ids.
+CUSTOM_PROPERTY_TYPES = {
+    "text": 30,
+    "number": 3,
+    "double": 5,
+    "yesno": 11,
+    "date": 64,
+}
+CUSTOM_PROPERTY_TYPE_NAMES = {value: key for key, value in CUSTOM_PROPERTY_TYPES.items()}
 
 # swRebuildOnActivation_e (ISldWorks.ActivateDoc3): bring a document to the front as it is
 SW_DONT_REBUILD_ACTIVE_DOC = 1

@@ -35,7 +35,7 @@ it "looks about right".
   holes, counterbores, slots and pockets on any face; rounded polygon corners; ISO holes from the Hole Wizard; real ISO metric threads;
   fillets, chamfers, shells, patterns, mirrors, ribs, equations and materials. Assemblies
   with mates and interference checks. STEP/STL/3MF export and screenshots.
-  Engraved and embossed text. Work on existing parts: list, delete, suppress and reorder features; read, extrude and cut a person's sketches; import STEP. Colours per part or component. Joints with concentric and angle mates, checked over their range. Printability checks and dimensioned drawings. Planes at any offset or angle. Several bodies per part, combined and split. Variable fillets and full rounds. Free sketches with tangent arcs and splines. 88 tools in total.
+  Engraved and embossed text. Work on existing parts: list, delete, suppress and reorder features; read, extrude and cut a person's sketches; import STEP. Colours per part or component. Joints with concentric and angle mates, checked over their range. Printability checks and dimensioned drawings. Planes at any offset or angle. Several bodies per part, combined and split. Variable fillets and full rounds. Free sketches with tangent arcs and splines. Configurations (including derived variants) and per-configuration or document custom properties, with assembly components inserted in a chosen configuration. 95 tools in total.
 - **It fails loud.** A call that cannot do what was asked returns
   `{ok: false, error}` with the cause, never silently wrong geometry.
 - **A fixed, typed tool surface.** There is no "run arbitrary code" tool; the
@@ -106,9 +106,12 @@ is in [`src/solidworks_mcp/guide.md`](https://github.com/hjbaard/SolidWorks-MCP/
   R2027x), and ran on 2026 up to 0.21.0.
 
   > **This fork adds SOLIDWORKS 2019 (major 27) support** for the modelling and
-  > assembly tools. See [Docs/SW2019.md](Docs/SW2019.md) for the verification
-  > matrix and known limits. The type library is read from the attached release,
-  > so no hard-coded 2026 signatures are used.
+  > assembly tools, plus configurations and custom properties. The complete
+  > 366-test integration suite passes on SOLIDWORKS 2019 SP5 (the five
+  > Thread-Profiles tests skip when that optional library is not installed).
+  > See [Docs/SW2019.md](Docs/SW2019.md) for the verification matrix, API
+  > differences and known limits. The type library is read from the attached
+  > release, so no hard-coded 2026 signatures are used.
 
   To check your installation, run this with SolidWorks open:
 
@@ -134,13 +137,14 @@ may still change. See [CHANGELOG.md](https://github.com/hjbaard/SolidWorks-MCP/b
   performance* (Tools > Options > System Options > Performance) and restart
   SolidWorks. With it on, `make_drawing` slowed from 8 to 16 s over a series
   of calls and then placed 0 dimensions; with it off it stayed at 7 s.
-- **Several servers (or MCP clients) on one SolidWorks, and a call waits two
-  minutes on the "input dimension value" popup** — each tool call switches that
-  SolidWorks-wide option off and puts it back when it ends, so one server can
-  switch it back on while another is in the middle of a call. Start every
-  server with the environment variable `SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1`:
-  the option is then switched off when the server attaches and left off, as up
-  to 0.21.0.
+- **A sketch pops up SolidWorks' "Modify" / "input dimension value" dialog and
+  waits for a click** — the server switches that SolidWorks-wide option off as
+  soon as it attaches (`connect()`), before any sketch call, and keeps it off
+  for the whole unattended session. A clean server shutdown puts the user's
+  original setting back. `SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1` leaves it off
+  even after shutdown (use it when several servers share one SolidWorks); set
+  `SOLIDWORKS_MCP_RESTORE_DIM_INPUT=1` for the previous per-call restore
+  behaviour.
 - **"No running SolidWorks found" / connection fails** — SolidWorks must be
   *running* before you start the server or run a script; it attaches to the active
   instance via `GetActiveObject` and does not launch one.
@@ -262,6 +266,13 @@ The server speaks MCP over **stdio**.
 | `set_equation(equation)` | Add a global equation or variable linking dims (e.g. `"W" = 40`, then `"width@Sketch1" = "W"`), or replace the one that sets the same name; names the features that fail to rebuild |
 | `set_equations(equations)` | Add or replace a list of equations with one rebuild |
 | `list_equations` / `delete_equation(equation)` | List the equations (value, global, broken) / delete one by name or index |
+| `list_configurations` | The active configuration and every configuration (name, comment, description, derived flag) of the current part or assembly |
+| `add_configuration(name, comment, parent, description)` | Add an independent configuration, or derive one from `parent`; the previously active configuration stays active |
+| `activate_configuration(name)` | Make a configuration active; later `set_dimension`/`set_equation` calls and mass measurements use it; switching back restores the other variant's values |
+| `delete_configuration(name)` | Delete a configuration that is not active |
+| `list_custom_properties(configuration)` | Document-level custom properties by default, or one configuration's: name, type, value and resolved value |
+| `set_custom_property(name, value, property_type, configuration, overwrite)` | Set a `text`, `number`, `double`, `yesno` or `date` property on the document or one configuration; `overwrite=False` refuses an existing name |
+| `delete_custom_property(name, configuration)` | Delete a custom property from the document or one configuration |
 | `slice_mesh(path, axis, heights_mm, frame)` | Cross-sections of an STL/3MF mesh as polygon loops, ready to use as profiles; needs no SolidWorks |
 | `compare_with_mesh(path, axis, heights_mm, frame, offset_mm)` | Compare the part's cross-sections with a reference mesh (area and extent differences) |
 | `read_sketch(name)` | A sketch read back in model coordinates: lines, arcs, circles, splines, its dimensions, fully defined or not |
@@ -290,7 +301,7 @@ The server speaks MCP over **stdio**.
 |---|---|
 | `new_assembly` | Create a new empty assembly (becomes the current document) |
 | `open_assembly(path)` / `save_assembly(path)` | Open / save a native `.sldasm`; `open_assembly` also imports STEP, IGES and Parasolid assemblies, parts as components in place |
-| `insert_component(path, x_mm, y_mm, z_mm, fixed)` | Insert a part, or a `.sldasm` as a sub-assembly, with its **origin** at (x, y, z); the first component is fixed by default |
+| `insert_component(path, x_mm, y_mm, z_mm, fixed, configuration)` | Insert a part, or a `.sldasm` as a sub-assembly, with its **origin** at (x, y, z), optionally in a named configuration; the first component is fixed by default; `list_components` reports each component's configuration |
 | `list_components` | Name, path, fixed, position, rotation and bounding box of every component (its own extent, also when turned), and the mates with their dimensions and errors |
 | `delete_component(component)` | Remove a component from the assembly, with its mates |
 | `replace_component(name, path, reattach_mates)` | Put another file in a component's place, keeping its position and, where they find their faces, its mates |
@@ -379,5 +390,8 @@ Feedback and contributions are welcome.
   by axis **or explicit index** (`_select_edges`). `list_faces`/`list_edges` let
   an agent inspect geometry before selecting.
 - Assemblies (M6): components, transforms, mates and interference detection.
-  Component patterns, in-context features, configurations, drawings and
-  Simulation (FEA) are out of scope.
+- Configurations and metadata (M7): independent or derived configurations with
+  their own dimension values, document-level and per-configuration custom
+  properties, and assembly components inserted in a chosen configuration.
+  Component patterns, in-context features and Simulation (FEA) are still out
+  of scope.

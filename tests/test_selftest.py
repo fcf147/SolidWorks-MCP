@@ -13,7 +13,7 @@ import pytest
 from solidworks_mcp import selftest
 from solidworks_mcp.constants import LENGTH_UNITS
 from solidworks_mcp.errors import SolidWorksError
-from solidworks_mcp.selftest import CHECKS, release_year, run_checks, summary
+from solidworks_mcp.selftest import CHECKS, CheckSkipped, release_year, run_checks, summary
 
 
 class StandInSession:
@@ -50,6 +50,11 @@ def breaks(sw):
     raise SolidWorksError("FeatureCut4 failed")
 
 
+def skips(sw):
+    sw.new_part()
+    raise CheckSkipped("installation has no Thread Profiles library")
+
+
 def test_a_failing_check_is_reported_and_the_next_one_still_runs():
     sw = StandInSession()
 
@@ -75,6 +80,18 @@ def test_a_check_that_leaves_a_sketch_loose_fails():
 
 def test_the_summary_counts_what_passed():
     assert summary([("a", True, ""), ("b", False, "x"), ("c", True, "")]).startswith("2 of 3 checks passed")
+
+
+def test_a_skipped_check_is_reported_but_is_not_a_failure():
+    sw = StandInSession()
+
+    results = list(run_checks(sw, [("skips", skips), ("builds", builds)]))
+
+    assert results == [("skips", None, "installation has no Thread Profiles library"),
+                       ("builds", True, "8000.000 mm3")], results
+    assert sw.closed == 2
+    text = summary(results)
+    assert text.startswith("1 of 1 checks passed") and "1 skipped" in text, text
 
 
 def test_the_report_links_to_a_form_that_exists(monkeypatch, capsys):
@@ -110,7 +127,8 @@ def test_every_check_passes_on_a_working_installation(sw):
 
     results = list(run_checks(sw, CHECKS))
 
-    assert [r for r in results if not r[1]] == [], results
+    assert [r for r in results if r[1] is False] == [], results
+    assert sum(1 for r in results if r[1] is True) >= 14, results
     assert len(sw._sw.GetDocuments() or ()) == documents_before, "the selftest left documents open"
 
 
@@ -120,7 +138,8 @@ def test_the_installation_is_described(sw):
     # not a file, so whether it is found must come from the disk, not be assumed
     info = sw.describe_installation()
 
-    assert release_year(info["revision"]) >= 2020 and info["language"], info
+    assert release_year(info["revision"]) >= 2019 and info["language"], info
+    assert info["supported"] is True and info["release"].startswith(f"SOLIDWORKS {release_year(info['revision'])}"), info
     assert info["units"] in LENGTH_UNITS.values(), info
     for kind in ("part_template", "assembly_template"):
         assert info[kind]["found"] == os.path.isfile(info[kind]["path"]), info

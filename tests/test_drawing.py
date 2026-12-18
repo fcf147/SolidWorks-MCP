@@ -39,7 +39,10 @@ def test_a_drawing_closes_again(part, tmp_path, name):
     part.make_drawing(str(tmp_path / name))
     documents = part.list_documents()["documents"]
     assert [d["title"] for d in documents if d["type"] == "drawing"] == [], "the drawing stayed open"
-    assert [d["title"] for d in documents if d["current"]] == ["holed_box.SLDPRT"], "the part should be current again"
+    # 2019 keeps the lower-case extension the saved part has; newer releases
+    # capitalise it in the document title.
+    assert [d["title"].lower() for d in documents if d["current"]] == ["holed_box.sldprt"], \
+        "the part should be current again"
 
 
 def test_a_drawing_needs_the_part_saved(part, tmp_path):

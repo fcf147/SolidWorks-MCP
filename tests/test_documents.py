@@ -72,7 +72,10 @@ def test_a_mate_whose_face_is_gone_says_so(sw, tmp_path):
         sw.activate_document(title)
         sw.rebuild()
         [entry] = [m for m in sw.list_components()["mates"] if m["name"] == mate]
-        assert entry["error"]["code"] == 48 and "gone" in entry["error"]["cause"], entry
+        # SOLIDWORKS 2019 reports a mate whose referenced face is gone as 51
+        # (swSketchErrorExtRefFail); newer releases report 48 (MateBroken).
+        expected = 51 if sw._legacy_signatures() else 48
+        assert entry["error"]["code"] == expected and "gone" in entry["error"]["cause"], entry
     finally:
         sw.activate_document(title)
         sw.close_part()

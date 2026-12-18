@@ -51,6 +51,8 @@ from .constants import (
     SW_COMPONENT_LIGHTWEIGHT_STATES,
     SW_COMPONENT_SUPPRESSED,
     SW_CONSTRAINED_CORNER_KEEP,
+    CUSTOM_PROPERTY_TYPES,
+    CUSTOM_PROPERTY_TYPE_NAMES,
     SW_CONSTRAINT_RADIUS,
     SW_COSMETIC_THREAD_WITH_CALLOUT,
     SW_DELETE_ABSORBED,
@@ -181,7 +183,8 @@ class SolidWorksSession:
         self._guard_depth = 0  # inside run_guarded
         self._previous_active = None  # title of the document a call took the front from
         self._dimension_input_held = None  # this call switched "input dimension value" off
-        self._keep_dimension_input_off = False  # SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1, read in connect()
+        self._keep_dimension_input_off = False  # keep "input dimension value" off for the whole session
+        self._restore_dimension_input_on_exit = None  # original popup setting, put back on clean shutdown
 
     # --- connection -----------------------------------------------------------
 
@@ -190,25 +193,54 @@ class SolidWorksSession:
             self.connect()
         return self._sw
 
-    # Set to 1 to keep "input dimension value" off for good, as up to 0.21.0:
-    # for several servers on one SolidWorks, where one could put it back on
-    # while another is in the middle of a call.
+    # By default the unattended server turns SolidWorks' "input dimension value"
+    # popup off at connect and keeps it off for the whole session: the popup
+    # otherwise blocks a sketch's AddDimension call until a person clicks OK.
+    # On a clean server shutdown the user's original setting is restored.
+    # SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1 leaves it off for good, and
+    # SOLIDWORKS_MCP_RESTORE_DIM_INPUT=1 restores the old per-call behaviour.
     KEEP_DIM_INPUT_OFF = "SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF"
+    RESTORE_DIM_INPUT = "SOLIDWORKS_MCP_RESTORE_DIM_INPUT"
 
     def connect(self) -> dict:
         """Attach to the running SolidWorks instance."""
         self._sw = binding.connect()
         self._mod = binding.module()
-        self._keep_dimension_input_off = os.environ.get(self.KEEP_DIM_INPUT_OFF, "").strip() == "1"
-        if self._keep_dimension_input_off:
+        restore_per_call = os.environ.get(self.RESTORE_DIM_INPUT, "").strip() == "1"
+        keep_off_forever = os.environ.get(self.KEEP_DIM_INPUT_OFF, "").strip() == "1"
+        self._keep_dimension_input_off = (not restore_per_call) or keep_off_forever
+        self._restore_dimension_input_on_exit = None
+        if not restore_per_call:
+            # Needed before ANY sketch call, including scripts and direct
+            # session methods that do not go through run_guarded: with this
+            # option on, AddDimension opens the modal "Modify" dialog and waits
+            # for a person to click the green tick.
             try:
-                self._sw.SetUserPreferenceToggle(SW_TOGGLE_INPUT_DIM_VAL_ON_CREATE, False)
+                original = bool(self._sw.GetUserPreferenceToggle(SW_TOGGLE_INPUT_DIM_VAL_ON_CREATE))
+                if original:
+                    self._sw.SetUserPreferenceToggle(SW_TOGGLE_INPUT_DIM_VAL_ON_CREATE, False)
+                    if not keep_off_forever:
+                        self._restore_dimension_input_on_exit = True
             except pythoncom.com_error:
                 pass
-        elif self._guard_depth:
+        if self._guard_depth:
             # attached inside a tool call: its dimensions need the popup off too
             self._hold_dimension_input()
         return self.get_status()
+
+    def shutdown(self) -> None:
+        """Restore application preferences this session changed, on clean exit.
+
+        Call from the COM thread. A killed process cannot restore anything,
+        which is why the popup stays off rather than risking a blocked call.
+        """
+        restore, self._restore_dimension_input_on_exit = self._restore_dimension_input_on_exit, None
+        if restore is None or self._sw is None:
+            return
+        try:
+            self._sw.SetUserPreferenceToggle(SW_TOGGLE_INPUT_DIM_VAL_ON_CREATE, bool(restore))
+        except pythoncom.com_error:
+            pass
 
     def _hold_dimension_input(self) -> None:
         """Switch SolidWorks' "input dimension value" off for the current call.
@@ -218,7 +250,7 @@ class SolidWorksSession:
         another program working in the same SolidWorks keeps their own value:
         run_guarded puts it back when the call ends. Once per call; best-effort.
         """
-        if self._dimension_input_held is not None or self._sw is None or self._keep_dimension_input_off:
+        if self._dimension_input_held is not None or self._sw is None:
             return
         self._dimension_input_held = False
         try:
@@ -232,7 +264,7 @@ class SolidWorksSession:
         """Put "input dimension value" back on when this call switched it off.
         Best-effort: a failure here must not hide what the tool returned."""
         held, self._dimension_input_held = self._dimension_input_held, None
-        if not held or self._sw is None:
+        if not held or self._sw is None or self._keep_dimension_input_off:
             return
         try:
             self._sw.SetUserPreferenceToggle(SW_TOGGLE_INPUT_DIM_VAL_ON_CREATE, True)
@@ -264,7 +296,8 @@ class SolidWorksSession:
     def _persist_object(self, extension, ref):
         """Resolve a persisted reference in both API shapes."""
         if not self._legacy_signatures():
-            return self._persist_object(extension, ref)
+            result = extension.GetObjectByPersistReference3(ref)
+            return result[0] if isinstance(result, tuple) else result
         result = extension.GetObjectByPersistReference3(ref, 0)
         return result[0] if isinstance(result, tuple) else result
 
@@ -357,6 +390,12 @@ class SolidWorksSession:
         active = binding.wrap(sw.ActiveDoc, self._mod.IModelDoc2)
         active_title = active.GetTitle() if active is not None else None
         revision = self._revision()
+        active_configuration = None
+        if self._model is not None:
+            try:
+                active_configuration = self._active_configuration_name(self._model)
+            except (pythoncom.com_error, SolidWorksError):
+                pass
         return {
             "ok": True,
             "connected": True,
@@ -365,6 +404,7 @@ class SolidWorksSession:
             "release": compat.release_label(revision),
             "supported": compat.is_supported(revision),
             "active_document": active_title,
+            "active_configuration": active_configuration,
             "current_part": self._model.GetTitle() if self._model is not None else None,
         }
 
@@ -386,7 +426,10 @@ class SolidWorksSession:
             unit = extension.GetUserPreferenceInteger(SW_UNITS_LINEAR, SW_DETAILING_NO_OPTION)
         finally:
             self.close_part()
-        return {"revision": self._revision(), "language": sw.GetCurrentLanguage(),
+        revision = self._revision()
+        return {"revision": revision, "release": compat.release_label(revision),
+                "supported": compat.is_supported(revision),
+                "language": sw.GetCurrentLanguage(),
                 "units": LENGTH_UNITS.get(unit, f"unit {unit}"), **templates}
 
     # --- document lifecycle ---------------------------------------------------
@@ -2431,7 +2474,13 @@ class SolidWorksSession:
             raise SolidWorksError("CreateDefinition gave no thread definition (needs SOLIDWORKS 2016 or later).")
         data.InitializeThreadData()
         data.Type = THREAD_PROFILE_INTERNAL
-        sizes = [s for s in (self._sw.GetConfigurationNames(data.Type) or ()) if s.startswith(f"{size}x")]
+        library = data.Type
+        if not library:
+            raise SolidWorksError(self._thread_library_missing(
+                THREAD_PROFILE_INTERNAL,
+                self._sw.GetUserPreferenceStringValue(SW_FILE_LOCATIONS_THREAD_PROFILES),
+            ))
+        sizes = [s for s in (self._sw.GetConfigurationNames(library) or ()) if s.startswith(f"{size}x")]
         if not sizes:
             raise SolidWorksError(f"The '{THREAD_PROFILE_INTERNAL}' thread library has no {size} size.")
         return max(sizes, key=lambda s: self._parse_thread_size(s)[1])
@@ -6510,6 +6559,7 @@ class SolidWorksSession:
         entry = {
             "name": comp.Name2,
             "path": comp.GetPathName(),
+            "configuration": str(comp.ReferencedConfiguration),
             "fixed": bool(comp.IsFixed()),
             **self._placement(comp),
             "bounding_box_mm": self._component_box(comp),
@@ -6559,7 +6609,8 @@ class SolidWorksSession:
             raise SolidWorksError(f"Component '{comp.Name2}' could not be fixed.")
 
     def insert_component(self, path: str, x_mm: float = 0.0, y_mm: float = 0.0,
-                         z_mm: float = 0.0, fixed: bool | None = None) -> dict:
+                         z_mm: float = 0.0, fixed: bool | None = None,
+                         configuration: str | None = None) -> dict:
         """Insert a part (.sldprt) or a sub-assembly (.sldasm) into the current
         assembly with its ORIGIN at (x, y, z) mm.
 
@@ -6570,6 +6621,10 @@ class SolidWorksSession:
         fixed: True pins the component in place, False leaves it free to be moved
         by mates. The default (None) fixes only the FIRST component, which is the
         ground the rest of the assembly is positioned against.
+
+        configuration: a configuration of the part or sub-assembly to insert
+        (as list_configurations reports). Omit for the part's current/default
+        configuration. The inserted component's configuration is returned.
         """
         abs_path = os.path.abspath(path)
         doc_type = {".sldprt": SW_DOC_PART, ".sldasm": SW_DOC_ASSEMBLY}.get(os.path.splitext(abs_path)[1].lower())
@@ -6585,17 +6640,38 @@ class SolidWorksSession:
         # silently first and switch back to the assembly before inserting.
         title = self._model.GetTitle()
         self._sw.OpenDoc6(abs_path, doc_type, SW_OPEN_DOC_SILENT, "", 0, 0)
+        wanted_configuration = None
+        if configuration is not None and str(configuration).strip():
+            wanted_configuration = str(configuration).strip()
+            opened = next((d for d in self._open_documents()
+                           if os.path.normcase(os.path.abspath(d.GetPathName() or ""))
+                           == os.path.normcase(abs_path)), None)
+            if opened is not None:
+                available = self._config_names(opened) if doc_type in (SW_DOC_PART, SW_DOC_ASSEMBLY) else []
+                if available:
+                    wanted_configuration = self._match_name(wanted_configuration, available, "configuration")
+            else:
+                raise SolidWorksError(f"Could not inspect '{abs_path}' for configuration '{wanted_configuration}'.")
         self._sw.ActivateDoc3(title, True, 0, 0)
 
-        comp = binding.wrap(
-            asm.AddComponent5(abs_path, SW_ADD_COMPONENT_CURRENT_CONFIG, "", False, "",
-                              0.0, 0.0, 0.0),
-            self._mod.IComponent2,
-        )
+        if wanted_configuration is None:
+            comp = binding.wrap(
+                asm.AddComponent5(abs_path, SW_ADD_COMPONENT_CURRENT_CONFIG, "", False, "",
+                                  0.0, 0.0, 0.0),
+                self._mod.IComponent2,
+            )
+        else:
+            comp = binding.wrap(asm.AddComponent4(abs_path, wanted_configuration, 0.0, 0.0, 0.0),
+                                self._mod.IComponent2)
         if comp is None:
             raise SolidWorksError(
-                f"AddComponent5 returned None for '{abs_path}'. Is it a valid "
-                "SolidWorks part, and could SolidWorks load it?"
+                f"SolidWorks returned no component for '{abs_path}'"
+                + (f" in configuration '{wanted_configuration}'" if wanted_configuration else "")
+                + ". Is it a valid SolidWorks part, and could SolidWorks load it?"
+            )
+        if wanted_configuration is not None and str(comp.ReferencedConfiguration).lower() != wanted_configuration.lower():
+            raise SolidWorksError(
+                f"Inserted component uses configuration '{comp.ReferencedConfiguration}', not '{wanted_configuration}'."
             )
         self._apply_transform(comp, x_mm, y_mm, z_mm, 0.0, 0.0, 0.0)
         if fixed:
@@ -7396,3 +7472,322 @@ class SolidWorksSession:
         """Bounding box of the whole assembly (min/max/size in mm)."""
         self._require_assembly()
         return {"ok": True, "bounding_box_mm": self._bounding_box()}
+
+    # --- configurations and custom properties ---------------------------------
+    #
+    # SOLIDWORKS 2019 (v27) exposes these through IConfigurationManager.
+    # AddConfiguration, IModelDoc2.ShowConfiguration2/DeleteConfiguration2 and
+    # ICustomPropertyManager Add3/Get4/GetType2/Delete2; all were verified live
+    # on 2019 SP5. ShowConfiguration2 can return False while still switching the
+    # active configuration, so every switch is checked by reading it back.
+
+    @staticmethod
+    def _config_names(model) -> list:
+        return [str(name) for name in (model.GetConfigurationNames() or ())]
+
+    def _active_configuration_name(self, model) -> str:
+        active = binding.wrap(model.GetActiveConfiguration(), self._mod.IConfiguration)
+        if active is None:
+            raise SolidWorksError("SolidWorks did not report the active configuration.")
+        return str(active.Name)
+
+    @staticmethod
+    def _match_name(name, choices, what: str) -> str:
+        text = str(name).strip()
+        if not text:
+            raise SolidWorksError(f"Give the {what} name.")
+        matches = [choice for choice in choices if choice == text] or \
+            [choice for choice in choices if choice.lower() == text.lower()]
+        if len(matches) != 1:
+            available = ", ".join(choices) or "none"
+            raise SolidWorksError(f"No {what} '{name}' (available: {available}).")
+        return matches[0]
+
+    def _configuration_entry(self, model, name: str, active: str) -> dict:
+        entry = {"name": name, "active": name.lower() == active.lower()}
+        try:
+            config = binding.wrap(model.GetConfigurationByName(name), self._mod.IConfiguration)
+            if config is not None:
+                entry["comment"] = str(config.Comment or "")
+                entry["description"] = str(config.Description or "")
+                entry["derived"] = bool(config.IsDerived())
+        except pythoncom.com_error:
+            pass
+        return entry
+
+    def _configurations_report(self, model) -> dict:
+        active = self._active_configuration_name(model)
+        names = self._config_names(model)
+        return {"active": active, "count": len(names),
+                "configurations": [self._configuration_entry(model, name, active) for name in names]}
+
+    @_reads_only
+    def list_configurations(self) -> dict:
+        """The current part's or assembly's configurations: the active one, and
+        for each its name, whether it is active, its comment, description and
+        whether it is derived from a parent configuration."""
+        return {"ok": True, **self._configurations_report(self._require_model())}
+
+    def add_configuration(self, name: str, comment: str = "", parent: str | None = None,
+                          description: str = "") -> dict:
+        """Add a configuration to the current part or assembly.
+
+        parent: an existing configuration to derive the new one from (it
+        inherits the parent's features and can override dimensions); omit for an
+        independent configuration. The new configuration is NOT activated:
+        call activate_configuration(name) before changing dimensions in it.
+        """
+        model = self._require_model()
+        if int(model.GetType()) not in (SW_DOC_PART, SW_DOC_ASSEMBLY):
+            raise SolidWorksError("Configurations are available on parts and assemblies, not on this document.")
+        text = str(name).strip()
+        if not text:
+            raise SolidWorksError("Give the new configuration a name.")
+        names = self._config_names(model)
+        if any(existing.lower() == text.lower() for existing in names):
+            raise SolidWorksError(f"A configuration named '{text}' already exists (available: {', '.join(names)}).")
+        parent_name = self._match_name(parent, names, "configuration") if parent is not None and str(parent).strip() else ""
+        previous_active = self._active_configuration_name(model)
+        manager = binding.wrap(model.ConfigurationManager, self._mod.IConfigurationManager)
+        if manager is None:
+            raise SolidWorksError("SolidWorks did not provide its configuration manager.")
+        config = binding.wrap(
+            manager.AddConfiguration(text, str(comment or ""), "", 0, parent_name, str(description or "")),
+            self._mod.IConfiguration,
+        )
+        if config is None:
+            raise SolidWorksError(f"SolidWorks refused to add configuration '{text}'.")
+        after = self._config_names(model)
+        actual = next((n for n in after if n.lower() == text.lower()), None)
+        if actual is None:
+            raise SolidWorksError(f"Configuration '{text}' was not added (available: {', '.join(after)}).")
+        # SOLIDWORKS 2019 activates the newly added configuration even with
+        # swConfigOption_DontActivate (128). Put the caller's configuration
+        # back so adding one does not change which model is being edited.
+        if self._active_configuration_name(model).lower() != previous_active.lower():
+            model.ShowConfiguration2(previous_active)
+            restored = self._active_configuration_name(model)
+            if restored.lower() != previous_active.lower():
+                raise SolidWorksError(
+                    f"Configuration '{actual}' was added, but SOLIDWORKS left '{restored}' active "
+                    f"instead of restoring '{previous_active}'."
+                )
+        return {"ok": True, "added": actual, "parent": parent_name or None,
+                **self._configurations_report(model)}
+
+    def activate_configuration(self, name: str) -> dict:
+        """Make a configuration of the current part or assembly active.
+
+        Dimensions changed afterwards with set_dimension belong to this
+        configuration only. Switching back restores the other configuration's
+        values. For a part the result includes its measured mass properties.
+        """
+        model = self._require_model()
+        if int(model.GetType()) not in (SW_DOC_PART, SW_DOC_ASSEMBLY):
+            raise SolidWorksError("Configurations are available on parts and assemblies, not on this document.")
+        names = self._config_names(model)
+        actual = self._match_name(name, names, "configuration")
+        model.ShowConfiguration2(actual)
+        after = self._configurations_report(model)
+        if after["active"].lower() != actual.lower():
+            raise SolidWorksError(
+                f"SolidWorks did not switch to configuration '{actual}' (active is '{after['active']}')."
+            )
+        result = {"ok": True, **after}
+        if int(model.GetType()) == SW_DOC_PART:
+            result["mass_properties"] = self.get_mass_properties()["mass_properties"]
+        return result
+
+    def delete_configuration(self, name: str) -> dict:
+        """Delete a non-active configuration of the current part or assembly."""
+        model = self._require_model()
+        if int(model.GetType()) not in (SW_DOC_PART, SW_DOC_ASSEMBLY):
+            raise SolidWorksError("Configurations are available on parts and assemblies, not on this document.")
+        names = self._config_names(model)
+        actual = self._match_name(name, names, "configuration")
+        active = self._active_configuration_name(model)
+        if actual.lower() == active.lower():
+            raise SolidWorksError(f"'{actual}' is the active configuration; activate another configuration first.")
+        if len(names) <= 1:
+            raise SolidWorksError("A document must keep at least one configuration.")
+        if not model.DeleteConfiguration2(actual):
+            raise SolidWorksError(f"SolidWorks refused to delete configuration '{actual}'.")
+        remaining = self._config_names(model)
+        if any(n.lower() == actual.lower() for n in remaining):
+            raise SolidWorksError(f"SolidWorks left configuration '{actual}' in place.")
+        return {"ok": True, "deleted": actual, **self._configurations_report(model)}
+
+    @staticmethod
+    def _property_names(manager) -> list:
+        names = manager.GetNames() or ()
+        if isinstance(names, str):
+            return [names]
+        return [str(name) for name in names]
+
+    @staticmethod
+    def _property_value(manager, name: str) -> tuple:
+        """('value', 'resolved value') from ICustomPropertyManager.Get4.
+
+        The generated 2019 wrapper returns (return-value, ValOut, ResolvedValOut).
+        The first Boolean is True even for a missing property, so callers only
+        read names that GetNames returned.
+        """
+        raw = manager.Get4(name, False)
+        if isinstance(raw, tuple):
+            value = raw[1] if len(raw) > 1 else ""
+            resolved = raw[2] if len(raw) > 2 else value
+        else:
+            value = resolved = raw
+        return ("" if value is None else str(value), "" if resolved is None else str(resolved))
+
+    def _property_entry(self, manager, name: str) -> dict:
+        value, resolved = self._property_value(manager, name)
+        code = int(manager.GetType2(name) or 0)
+        entry = {"name": name, "type": CUSTOM_PROPERTY_TYPE_NAMES.get(code, "unknown"),
+                 "value": value, "resolved": resolved}
+        if code not in CUSTOM_PROPERTY_TYPE_NAMES and code:
+            entry["type_code"] = code
+        return entry
+
+    def _property_manager(self, model, configuration) -> tuple:
+        if int(model.GetType()) not in (SW_DOC_PART, SW_DOC_ASSEMBLY):
+            raise SolidWorksError("Custom properties are available on parts and assemblies, not on this document.")
+        config_name = ""
+        if configuration is not None and str(configuration).strip():
+            config_name = self._match_name(configuration, self._config_names(model), "configuration")
+        extension = binding.wrap(model.Extension, self._mod.IModelDocExtension)
+        manager = binding.wrap(extension.CustomPropertyManager(config_name), self._mod.ICustomPropertyManager)
+        if manager is None:
+            raise SolidWorksError("SolidWorks did not provide its custom property manager.")
+        return manager, config_name
+
+    @staticmethod
+    def _property_type(type_name: str) -> tuple:
+        """(canonical type name, swCustomInfoType_e value) for a user-friendly name."""
+        key = str(type_name).strip().lower().replace("-", "").replace("_", "").replace(" ", "")
+        aliases = {
+            "text": "text", "string": "text", "str": "text",
+            "number": "number", "integer": "number", "int": "number",
+            "double": "double", "float": "double", "real": "double",
+            "yesno": "yesno", "boolean": "yesno", "bool": "yesno",
+            "date": "date",
+        }
+        canonical = aliases.get(key)
+        if canonical is None:
+            raise SolidWorksError(
+                f"Unknown custom property type '{type_name}'. Use {', '.join(sorted(CUSTOM_PROPERTY_TYPES))}."
+            )
+        return canonical, CUSTOM_PROPERTY_TYPES[canonical]
+
+    @staticmethod
+    def _property_text(value, type_name: str, type_code: int) -> str:
+        """The string SolidWorks stores for a typed custom property value."""
+        if type_name == "yesno":
+            if isinstance(value, bool):
+                return "Yes" if value else "No"
+            text = str(value).strip().lower()
+            if text in ("true", "yes", "1", "y"):
+                return "Yes"
+            if text in ("false", "no", "0", "n"):
+                return "No"
+            raise SolidWorksError("A yes/no custom property takes True/False or 'Yes'/'No'.")
+        if type_name == "number":
+            if isinstance(value, bool):
+                raise SolidWorksError("A number custom property needs a number, not a boolean.")
+            try:
+                number = float(value)
+                if not number.is_integer():
+                    raise ValueError
+                return str(int(number))
+            except (TypeError, ValueError):
+                raise SolidWorksError(f"A number custom property needs a whole number (got {value!r}).") from None
+        if type_name == "double":
+            if isinstance(value, bool):
+                raise SolidWorksError("A double custom property needs a number, not a boolean.")
+            try:
+                return repr(float(value))
+            except (TypeError, ValueError):
+                raise SolidWorksError(f"A double custom property needs a number (got {value!r}).") from None
+        if isinstance(value, bool):
+            return "True" if value else "False"
+        return str(value)
+
+    @_reads_only
+    def list_custom_properties(self, configuration: str | None = None) -> dict:
+        """List the document's custom properties, or one configuration's.
+
+        configuration=None reads the document-level properties (the Custom tab);
+        a configuration name reads that configuration's properties. Each entry
+        has name, type, value and resolved (value with linked properties
+        resolved), in the order SolidWorks stores them.
+        """
+        model = self._require_model()
+        manager, config_name = self._property_manager(model, configuration)
+        properties = [self._property_entry(manager, name) for name in self._property_names(manager)]
+        return {"ok": True, "configuration": config_name or None,
+                "scope": "configuration" if config_name else "document",
+                "count": len(properties), "properties": properties}
+
+    def set_custom_property(self, name: str, value, property_type: str = "text",
+                            configuration: str | None = None, overwrite: bool = True) -> dict:
+        """Set a custom property on the document, or on one of its configurations.
+
+        The type is 'text' (default), 'number' (whole), 'double', 'yesno' or
+        'date'; SolidWorks stores the typed value as text and types it. With
+        overwrite=False an existing property is refused instead of replaced.
+        """
+        model = self._require_model()
+        property_name = str(name).strip()
+        if not property_name:
+            raise SolidWorksError("Give the custom property a name.")
+        manager, config_name = self._property_manager(model, configuration)
+        canonical, type_code = self._property_type(property_type)
+        text = self._property_text(value, canonical, type_code)
+        names = self._property_names(manager)
+        existing = next((n for n in names if n.lower() == property_name.lower()), None)
+        if existing is not None and not overwrite:
+            raise SolidWorksError(f"Custom property '{existing}' already exists; pass overwrite=True to replace it.")
+        actual_name = existing or property_name
+        status = manager.Add3(actual_name, type_code, text, bool(overwrite))
+        if status != 0:
+            reasons = {
+                1: "SolidWorks refused the property",
+                2: "a property of that name already exists",
+                3: "the property exists with another type",
+            }
+            raise SolidWorksError(
+                f"Could not set custom property '{actual_name}': {reasons.get(int(status), f'status {status}')}."
+            )
+        after = self._property_names(manager)
+        actual = next((n for n in after if n.lower() == actual_name.lower()), None)
+        if actual is None:
+            raise SolidWorksError(f"SolidWorks did not store custom property '{actual_name}'.")
+        entry = self._property_entry(manager, actual)
+        return {"ok": True, "property": entry, "replaced": existing is not None,
+                "configuration": config_name or None,
+                "scope": "configuration" if config_name else "document", "count": len(after)}
+
+    def delete_custom_property(self, name: str, configuration: str | None = None) -> dict:
+        """Delete a custom property from the document or one configuration."""
+        model = self._require_model()
+        manager, config_name = self._property_manager(model, configuration)
+        wanted = str(name).strip()
+        names = self._property_names(manager)
+        existing = next((n for n in names if n.lower() == wanted.lower()), None)
+        if existing is None:
+            raise SolidWorksError(
+                f"No custom property '{wanted}' ({'configuration ' + config_name if config_name else 'document'}; "
+                f"available: {', '.join(names) or 'none'})."
+            )
+        status = manager.Delete2(existing)
+        if status != 0:
+            reasons = {1: "it was not present", 2: "it is a linked property"}
+            raise SolidWorksError(
+                f"Could not delete custom property '{existing}': {reasons.get(int(status), f'status {status}')}."
+            )
+        remaining = self._property_names(manager)
+        if any(n.lower() == existing.lower() for n in remaining):
+            raise SolidWorksError(f"SolidWorks left custom property '{existing}' in place.")
+        return {"ok": True, "deleted": existing, "configuration": config_name or None,
+                "scope": "configuration" if config_name else "document",
+                "count": len(remaining), "remaining": remaining}

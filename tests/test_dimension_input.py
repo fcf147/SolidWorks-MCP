@@ -1,6 +1,6 @@
-"""Integration tests: SolidWorks' "input dimension value" option is off while a
-tool call runs, so no new dimension waits on its popup, and back to what it was
-afterwards, so a person working in the same SolidWorks keeps their setting.
+"""Integration tests: SOLIDWORKS' "input dimension value" popup is switched off
+when the server attaches and stays off while it runs, so no new dimension waits
+on a modal dialog, and the user's original setting comes back on clean shutdown.
 
 The `sw` fixture keeps the option off for the whole run, since the other tests
 call tools directly; these tests switch it on first and put the fixture's value
@@ -43,7 +43,7 @@ def test_a_dimensioning_call_runs_with_the_option_off_and_gives_it_back(part):
         _set_dimension_input(part, fixture_value)
 
     assert seen == [False], "a dimension made during the call would wait on the popup"
-    assert after is True, "the person's setting did not come back"
+    assert after is False, "the popup stays off for the whole unattended session"
     assert made["mass_properties"]["volume_mm3"] == pytest.approx(8000)
 
 
@@ -63,7 +63,7 @@ def test_a_refused_call_gives_the_option_back_too(part):
     finally:
         _set_dimension_input(part, fixture_value)
 
-    assert after is True
+    assert after is False
 
 
 def test_an_option_left_off_stays_off(part):
@@ -76,3 +76,18 @@ def test_an_option_left_off_stays_off(part):
         _set_dimension_input(part, fixture_value)
 
     assert after is False
+
+
+def test_connect_itself_turns_the_popup_off(sw):
+    """A script calling session methods directly, without run_guarded, must not
+    hang on the Modify dialog either: connect() disables the option up front."""
+    from solidworks_mcp.session import SolidWorksSession
+
+    fixture_value = _dimension_input(sw)
+    _set_dimension_input(sw, True)
+    fresh = SolidWorksSession()
+    try:
+        fresh.connect()
+        assert not _dimension_input(fresh), "connect() left the input-dimension popup enabled"
+    finally:
+        _set_dimension_input(sw, fixture_value)

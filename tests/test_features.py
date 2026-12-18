@@ -400,11 +400,21 @@ def _iso_groove_mm3_per_mm(d, p, inner_width, outer_width):
     return area * 2 * math.pi * r_centroid / p
 
 
+def _thread_call(part, method, *args, **kwargs):
+    """Call a thread-making tool, skipping if this installation has no Thread Profiles library."""
+    try:
+        return getattr(part, method)(*args, **kwargs)
+    except SolidWorksError as exc:
+        if "Thread profile library" in str(exc):
+            pytest.skip(f"SOLIDWORKS Thread Profiles library is not installed/configured: {exc}")
+        raise
+
+
 def test_external_thread_cuts_the_iso_groove(part):
     # M10x1.5 on a Ø10 rod, 20 mm from the top face: the groove is the nut's
     # tooth, P/4 wide at the minor radius and 7P/8 at the major radius
     rod = vol(part.add_disc(10, 40))
-    removed = rod - vol(part.add_thread("M10x1.5", 0, 0, 40, 20))
+    removed = rod - vol(_thread_call(part, "add_thread", "M10x1.5", 0, 0, 40, 20))
     expected = 20 * _iso_groove_mm3_per_mm(10, 1.5, 1.5 / 4, 7 * 1.5 / 8)
     assert abs(removed - expected) < 0.001 * expected, (
         f"removed {removed:.3f} mm^3; an M10x1.5 groove over 20 mm is {expected:.3f}"
@@ -416,7 +426,7 @@ def test_internal_thread_cuts_the_iso_groove(part):
     # 12 mm deep: the groove is the bolt's tooth, 3P/4 wide inside, P/8 outside
     part.add_box(30, 30, 20)
     block = vol(part.add_hole(8.376202, 15, 15))
-    removed = block - vol(part.add_thread("M10x1.5", 15, 15, 20, 12, internal=True))
+    removed = block - vol(_thread_call(part, "add_thread", "M10x1.5", 15, 15, 20, 12, internal=True))
     expected = 12 * _iso_groove_mm3_per_mm(10, 1.5, 3 * 1.5 / 4, 1.5 / 8)
     # SolidWorks' tap profile runs ~0.06% leaner than the ISO basic trapezoid
     assert abs(removed - expected) < 0.002 * expected, (
@@ -429,7 +439,7 @@ def test_thread_rejects_a_size_solidworks_accepts_silently(part):
     groove, so the size must be checked against the thread-profile library."""
     part.add_disc(10, 40)
     with pytest.raises(SolidWorksError, match="M10x1.5"):  # lists the valid M10 sizes
-        part.add_thread("M10x1.3", 0, 0, 40, 20)
+        _thread_call(part, "add_thread", "M10x1.3", 0, 0, 40, 20)
 
 
 def test_internal_thread_in_a_tap_drill_hole_names_the_minor_diameter(part):
@@ -1193,7 +1203,7 @@ def test_wizard_tapped_hole_with_a_modeled_thread(part):
     # printable: the hole is drilled at the ISO basic minor diameter and the
     # Thread feature cuts the bolt's tooth over the standard thread depth (2D)
     part.add_box(40, 20, 10)
-    hole = part.add_hole_wizard("tapped", "M3", "+z", 20, 10, 10, depth_mm=8, thread="modeled")
+    hole = _thread_call(part, "add_hole_wizard", "tapped", "M3", "+z", 20, 10, 10, depth_mm=8, thread="modeled")
     d1 = 3 - 1.0825318 * 0.5
     assert hole["thread"]["size"] == "M3x0.5" and hole["thread"]["length_mm"] == pytest.approx(6.0)
     expected = math.pi * (d1 / 2) ** 2 * 8 + _drill_point(d1) + 6 * _iso_groove_mm3_per_mm(3, 0.5, 0.375, 0.0625)
@@ -1202,7 +1212,7 @@ def test_wizard_tapped_hole_with_a_modeled_thread(part):
 
 def test_wizard_through_tapped_hole_with_a_modeled_thread_runs_all_the_way(part):
     part.add_box(40, 20, 10)
-    hole = part.add_hole_wizard("tapped", "M4", "+z", 20, 10, 10, thread="modeled")
+    hole = _thread_call(part, "add_hole_wizard", "tapped", "M4", "+z", 20, 10, 10, thread="modeled")
     d1 = 4 - 1.0825318 * 0.7
     assert hole["thread"]["length_mm"] == pytest.approx(10.0), "a through tapped hole is threaded all the way"
     expected = math.pi * (d1 / 2) ** 2 * 10 + 10 * _iso_groove_mm3_per_mm(4, 0.7, 0.525, 0.0875)

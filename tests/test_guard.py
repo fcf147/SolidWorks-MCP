@@ -292,10 +292,13 @@ def test_a_call_that_attaches_switches_input_dimension_value_off_too(monkeypatch
     session.run_guarded(attaches)
 
     assert seen == [False]
-    assert fake.toggles[SW_TOGGLE_INPUT_DIM_VAL_ON_CREATE] is True
+    assert fake.toggles[SW_TOGGLE_INPUT_DIM_VAL_ON_CREATE] is False, "the popup stays off for the unattended session"
+    assert fake.toggle_writes == [False]
 
 
-def test_connecting_outside_a_call_leaves_input_dimension_value_alone(monkeypatch):
+def test_connecting_outside_a_call_turns_the_popup_off_too(monkeypatch):
+    """Scripts and direct session methods never go through run_guarded: connect()
+    itself must switch the popup off, or their first dimension blocks on a dialog."""
     fake = FakeSolidWorks("Part1", dimension_input=True)
     monkeypatch.setattr(binding, "connect", lambda: fake)
     monkeypatch.setattr(binding, "module", lambda: None)
@@ -304,7 +307,24 @@ def test_connecting_outside_a_call_leaves_input_dimension_value_alone(monkeypatc
 
     session.connect()
 
-    assert fake.toggle_writes == []
+    assert fake.toggles[SW_TOGGLE_INPUT_DIM_VAL_ON_CREATE] is False
+    assert fake.toggle_writes == [False]
+
+
+def test_a_clean_shutdown_gives_the_popup_back_to_the_user(monkeypatch):
+    fake = FakeSolidWorks("Part1", dimension_input=True)
+    monkeypatch.setattr(binding, "connect", lambda: fake)
+    monkeypatch.setattr(binding, "module", lambda: None)
+    session = SolidWorksSession()
+    session.get_status = lambda: {}
+
+    session.connect()
+    session.run_guarded(lambda: None)
+    assert fake.toggles[SW_TOGGLE_INPUT_DIM_VAL_ON_CREATE] is False
+
+    session.shutdown()
+    assert fake.toggles[SW_TOGGLE_INPUT_DIM_VAL_ON_CREATE] is True
+    assert fake.toggle_writes == [False, True]
 
 
 def test_keep_dimension_input_off_switches_it_off_when_attaching_and_leaves_it_off(monkeypatch):
@@ -325,8 +345,9 @@ def test_keep_dimension_input_off_switches_it_off_when_attaching_and_leaves_it_o
     assert fake.toggle_writes == [False]
 
 
-def test_without_keep_dimension_input_off_a_call_gives_the_option_back(monkeypatch):
+def test_restore_dimension_input_env_keeps_the_old_per_call_behaviour(monkeypatch):
     monkeypatch.delenv(SolidWorksSession.KEEP_DIM_INPUT_OFF, raising=False)
+    monkeypatch.setenv(SolidWorksSession.RESTORE_DIM_INPUT, "1")
     fake = FakeSolidWorks("Part1", dimension_input=True)
     monkeypatch.setattr(binding, "connect", lambda: fake)
     monkeypatch.setattr(binding, "module", lambda: None)
@@ -338,3 +359,19 @@ def test_without_keep_dimension_input_off_a_call_gives_the_option_back(monkeypat
 
     assert fake.toggles[SW_TOGGLE_INPUT_DIM_VAL_ON_CREATE] is True
     assert fake.toggle_writes == [False, True]
+
+
+def test_by_default_a_call_leaves_the_popup_off(monkeypatch):
+    monkeypatch.delenv(SolidWorksSession.KEEP_DIM_INPUT_OFF, raising=False)
+    monkeypatch.delenv(SolidWorksSession.RESTORE_DIM_INPUT, raising=False)
+    fake = FakeSolidWorks("Part1", dimension_input=True)
+    monkeypatch.setattr(binding, "connect", lambda: fake)
+    monkeypatch.setattr(binding, "module", lambda: None)
+    session = RecordingSession()
+    session.get_status = lambda: {}
+
+    session.connect()
+    session.run_guarded(lambda: None)
+
+    assert fake.toggles[SW_TOGGLE_INPUT_DIM_VAL_ON_CREATE] is False
+    assert fake.toggle_writes == [False]

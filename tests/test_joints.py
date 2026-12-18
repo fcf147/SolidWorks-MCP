@@ -10,6 +10,7 @@ Distances are in mm, angles in degrees.
 """
 
 import math
+import re
 
 import pytest
 
@@ -136,9 +137,9 @@ def test_check_motion_steps_the_knee_and_finds_the_clash(linkage):
 def test_a_refused_mate_leaves_the_assembly_as_it_was(linkage):
     """SolidWorks adds an over-defining mate all the same, in error, and flags
     the mate it fights; left in place it would fight every next attempt."""
-    knee(linkage, 90)
+    angle = knee(linkage, 90)["mate"]  # SolidWorks' own (localised) name, e.g. 'Angle1'
     before = linkage.list_components()
-    with pytest.raises(SolidWorksError, match="contradicts Angle1"):
+    with pytest.raises(SolidWorksError, match=f"contradicts {re.escape(angle)}"):
         linkage.add_mate("link_shin", "-y", "link_thigh", "-y", "parallel")  # against the 90 degrees
     after = linkage.list_components()
     assert after["mates"] == before["mates"], f"the refused mate stayed: {after['mates']}"

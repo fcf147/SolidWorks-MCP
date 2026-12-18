@@ -3,6 +3,54 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.22.0+sw2019.2] — 2026-12-18
+
+SOLIDWORKS 2019 full-suite adaptation, popup fix and new configuration/metadata
+tools.
+
+### Added
+- Configurations on parts and assemblies: `list_configurations`,
+  `add_configuration` (independent or derived from a parent, with comment and
+  description), `activate_configuration` and `delete_configuration`. A newly
+  added configuration does not change the active one; `set_dimension` and
+  `set_equation` then apply per configuration.
+- Document-level and per-configuration custom properties: `list_custom_properties`,
+  `set_custom_property` (text, number, double, yes/no, date; overwrite guard)
+  and `delete_custom_property`.
+- `insert_component(..., configuration=...)` inserts a part or sub-assembly in a
+  chosen configuration; `list_components` and `get_status` report the active
+  configuration.
+- MCP server now exposes 95 tools (was 88).
+
+### Fixed
+- **Input-dimension popup no longer blocks unattended calls**: `connect()`
+  switches SolidWorks' `swInputDimValOnCreate` off before any sketch call, so
+  even direct scripts and the first dimension of a tool call never open the
+  modal Modify dialog. The option stays off while the server runs and the
+  original value is restored on clean shutdown. `SOLIDWORKS_MCP_RESTORE_DIM_INPUT=1`
+  opts back into the old per-call restore; `SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1`
+  leaves it off permanently.
+- `_persist_object()` no longer recurses forever on releases newer than 2019.
+- SOLIDWORKS 2019 mate failure mapping: a mate whose face/edge is gone is
+  reported by 2019 as error 51 (mapped to "broken: a face or edge it used is
+  gone") instead of 48. Fixes broken-mate reporting and `check_motion` refusal.
+- `_coarse_thread_size()` now reports a missing Thread Profiles library
+  consistently instead of claiming the library "has no M3 size".
+- Selftest treats a missing optional Thread Profiles library as SKIP rather
+  than FAIL and exits 0; missing data is reported explicitly.
+- Tests are locale- and version-robust on Chinese 2019: mate names come from
+  the API, drawing/part title comparison ignores extension case, selftest
+  accepts 2019, and text-area tolerance allows 2019's 0.1% cut/boss difference.
+- Portability tests spawn subprocesses with UTF-8 pipes, fixing GBK decoding
+  failures on Chinese Windows.
+
+### Changed
+- `scripts/check_sw2019_api.py` understands `[out]` parameters, so generated
+  wrapper calls (`Get4`, `GetObjectByPersistReference3`) pass arity checking.
+- Live validation on SOLIDWORKS 2019 SP5 (Chinese UI): full 366-test
+  integration suite passes; thread-library-dependent tests SKIP when Thread
+  Profiles is not installed. Selftest: 14 of 14 checks passed, 1 skipped.
+
 ## [0.22.0+sw2019.1] — 2026-12-18
 
 Unofficial AtomGit fork adding SOLIDWORKS 2019 (major 27) compatibility for

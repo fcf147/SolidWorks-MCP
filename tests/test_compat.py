@@ -29,3 +29,29 @@ def test_feature_gate():
     compat.require_feature("27.5.0", "modeled_thread")
     with pytest.raises(SolidWorksError, match="2025"):
         compat.require_feature("27.5.0", "z_up_templates")
+
+
+def test_persisted_object_uses_the_signature_of_each_release():
+    """2019 takes an explicit error-code out parameter; newer releases omit it.
+    The wrapper used to recurse forever on newer releases; both shapes must
+    return the resolved entity."""
+    from solidworks_mcp.session import SolidWorksSession
+
+    class Extension:
+        def __init__(self):
+            self.calls = []
+
+        def GetObjectByPersistReference3(self, *args):
+            self.calls.append(args)
+            return ("the-entity", 0)
+
+    session = SolidWorksSession()
+    extension = Extension()
+    session._revision = lambda: "34.4.0"
+    assert session._persist_object(extension, b"ref") == "the-entity"
+    assert extension.calls == [(b"ref",)], "newer signature takes no error-code argument"
+
+    extension.calls.clear()
+    session._revision = lambda: "27.5.0"
+    assert session._persist_object(extension, b"ref") == "the-entity"
+    assert extension.calls == [(b"ref", 0)], "2019 signature takes the error-code argument"

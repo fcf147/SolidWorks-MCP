@@ -26,10 +26,6 @@ import pythoncom
 # Windows GDI / pywin32 helpers that happen to be PascalCase but are not COM.
 NON_COM_NAMES = {"EnumFontFamilies", "GetDC", "ReleaseDC", "VARIANT"}
 
-# Wrapped in session.py with version-aware argument shapes; both call shapes
-# are intentional and verified against the 2019 typelib.
-LEGACY_SHAPE_NAMES = {"GetErrorCode2", "GetMaterialPropertyName2"}
-
 SEARCH_GLOBS = [
     r"C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS",
     r"C:\Program Files\Dassault Systemes\SOLIDWORKS *",
@@ -73,7 +69,15 @@ def signatures(tlb_path):
             names = info.GetNames(desc.memid)
             if not names or not names[0]:
                 continue
-            sigs.setdefault(names[0], set()).add((len(desc.args), desc.cParamsOpt))
+            # Each arg is (VT, PARAMFLAG_*, default). PARAMFLAG_FIN=1,
+            # PARAMFLAG_FOUT=2: [out] parameters may be left to pywin32's
+            # generated wrapper (which allocates them and returns them as a
+            # tuple). Check how many arguments the caller must pass.
+            args = desc.args or ()
+            inputs = sum(1 for arg in args
+                         if isinstance(arg, tuple) and len(arg) >= 2 and (arg[1] & 1))
+            required = max(0, inputs - desc.cParamsOpt)
+            sigs.setdefault(names[0], set()).add((required, len(args)))
     return sigs
 
 
@@ -95,9 +99,9 @@ def main(argv=None):
         if name not in sigs:
             continue
         for count, starred in usages:
-            if starred or name in LEGACY_SHAPE_NAMES:
+            if starred:
                 continue
-            if not any(total - opt <= count <= total for total, opt in sigs[name]):
+            if not any(required <= count <= total for required, total in sigs[name]):
                 bad.append((name, count, sorted(sigs[name])))
 
     print(f"typelib: {os.path.join(sw_dir, 'sldworks.tlb')}")

@@ -15,12 +15,17 @@ import tempfile
 import uuid
 
 from . import __version__
+from .errors import SolidWorksError
 
 BLOCK_MM3 = 40 * 20 * 10
 
 
 class CheckFailed(Exception):
     """A check ran, but SolidWorks built something other than the hand calculation."""
+
+
+class CheckSkipped(Exception):
+    """The installation lacks optional data this check needs (e.g. thread profiles)."""
 
 
 def _volume(result, expected, tolerance=0.01) -> str:
@@ -87,7 +92,14 @@ def _check_thread(sw):
     # differ slightly, while a wrong or missing thread is far off
     sw.new_part()
     rod = sw.add_disc(10, 40)["mass_properties"]["volume_mm3"]
-    removed = rod - sw.add_thread("M10x1.5", 0, 0, 40, 20)["mass_properties"]["volume_mm3"]
+    try:
+        removed = rod - sw.add_thread("M10x1.5", 0, 0, 40, 20)["mass_properties"]["volume_mm3"]
+    except SolidWorksError as exc:
+        if "Thread profile library" in str(exc):
+            # Thread Profiles is optional installation data: without the
+            # .sldlfp library SolidWorks cannot create modeled threads at all.
+            raise CheckSkipped(str(exc)) from exc
+        raise
     expected = 20 * _iso_groove_mm3_per_mm(10, 1.5, 1.5 / 4, 7 * 1.5 / 8)
     if abs(removed - expected) > 0.01 * expected:
         raise CheckFailed(f"the thread removed {removed:.3f} mm3; an ISO M10x1.5 groove over 20 mm is {expected:.3f}")
@@ -196,6 +208,8 @@ def run_checks(sw, checks):
     for label, check in checks:
         try:
             detail = _run_one(sw, check)
+        except CheckSkipped as exc:
+            yield label, None, str(exc)
         except Exception as exc:  # the report lists every failure, then the next check runs
             yield label, False, f"{type(exc).__name__}: {exc}"
         else:
@@ -203,8 +217,13 @@ def run_checks(sw, checks):
 
 
 def summary(results) -> str:
-    passed = sum(1 for _, ok, _ in results if ok)
-    return f"{passed} of {len(results)} checks passed."
+    passed = sum(1 for _, ok, _ in results if ok is True)
+    skipped = sum(1 for _, ok, _ in results if ok is None)
+    total = len(results) - skipped
+    text = f"{passed} of {total} checks passed."
+    if skipped:
+        text += f" {skipped} skipped (optional library data not installed)."
+    return text
 
 
 def release_year(revision) -> int:
@@ -248,9 +267,10 @@ def main(sw) -> int:
     print()
     results = []
     for label, passed, detail in run_checks(sw, CHECKS):
-        print(f"{'ok' if passed else 'FAIL':<4}  {label}: {detail}", flush=True)
+        status = "SKIP" if passed is None else ("ok" if passed else "FAIL")
+        print(f"{status:<4}  {label}: {detail}", flush=True)
         results.append((label, passed, detail))
     print()
     print(summary(results))
     _report_hint()
-    return 0 if all(passed for _, passed, _ in results) else 1
+    return 0 if all(passed is not False for _, passed, _ in results) else 1
