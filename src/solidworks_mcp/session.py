@@ -29,7 +29,7 @@ import pythoncom
 import win32com.client
 import win32gui
 
-from . import __version__, binding, free_sketch
+from . import __version__, binding, compat, free_sketch
 from .constants import (
     FEATURE_ERRORS,
     DRAWING_FORMATS,
@@ -334,11 +334,14 @@ class SolidWorksSession:
         sw = self._ensure()
         active = binding.wrap(sw.ActiveDoc, self._mod.IModelDoc2)
         active_title = active.GetTitle() if active is not None else None
+        revision = self._revision()
         return {
             "ok": True,
             "connected": True,
             "server_version": __version__,
-            "revision": self._revision(),
+            "revision": revision,
+            "release": compat.release_label(revision),
+            "supported": compat.is_supported(revision),
             "active_document": active_title,
             "current_part": self._model.GetTitle() if self._model is not None else None,
         }
@@ -4489,6 +4492,20 @@ class SolidWorksSession:
             return "deg", math.radians, math.degrees
         return "mm", mm_to_m, m_to_mm
 
+    def _set_equation_text(self, eqmgr, index: int, text: str) -> None:
+        """Replace an equation in place.
+
+        ``IEquationMgr.SetEquation`` is absent from the SOLIDWORKS 2019 (v27)
+        type library. ``SetEquationAndConfigurationOption(index, text, 1, None)``
+        is present there (this configuration, no config names) and on newer
+        releases, so it is the portable fallback.
+        """
+        setter = getattr(eqmgr, "SetEquation", None)
+        if setter is not None:
+            setter(index, text)
+            return
+        eqmgr.SetEquationAndConfigurationOption(index, text, 1, None)
+
     def set_equation(self, equation: str) -> dict:
         """Add an equation, or replace the one that sets the same name, then
         rebuild and remeasure (see set_equations).
@@ -4527,7 +4544,7 @@ class SolidWorksSession:
                     journal.append((index, None))
                 else:
                     before = eqmgr.Equation(index)
-                    eqmgr.SetEquation(index, text)
+                    self._set_equation_text(eqmgr, index, text)
                     if not self._same_equation(eqmgr.Equation(index), text):  # a refusal keeps the old text, silently
                         raise SolidWorksError(f"SolidWorks refused {text}: check the expression and the names in it.")
                     journal.append((index, before))
@@ -4537,7 +4554,7 @@ class SolidWorksSession:
                 if before is None:
                     eqmgr.Delete(index)
                 else:
-                    eqmgr.SetEquation(index, before)
+                    self._set_equation_text(eqmgr, index, before)
             model.ForceRebuild3(False)
             raise
         rebuilt_ok = bool(model.ForceRebuild3(False))
