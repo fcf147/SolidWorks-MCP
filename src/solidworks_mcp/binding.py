@@ -83,11 +83,16 @@ def connect():
     global _mod
     try:
         raw = win32com.client.GetActiveObject("SldWorks.Application")
-    except pythoncom.com_error as exc:
-        raise SolidWorksError(
-            "No running SolidWorks found. Start SolidWorks and try again. "
-            f"(COM error: {exc})"
-        )
+    except pythoncom.com_error as get_active_exc:
+        # Some 2019 installs register the Running Object Table entry only for
+        # COM-launched instances. Dispatch still attaches to the GUI instance.
+        try:
+            raw = win32com.client.Dispatch("SldWorks.Application")
+        except pythoncom.com_error as exc:
+            raise SolidWorksError(
+                "No running SolidWorks found. Start SolidWorks and try again. "
+                f"(GetActiveObject: {get_active_exc}; Dispatch: {exc})"
+            )
     # Read the revision without type info: the matching wrappers aren't loaded yet.
     revision = win32com.client.dynamic.DumbDispatch(raw._oleobj_).RevisionNumber
     _mod = _load_module(revision)
