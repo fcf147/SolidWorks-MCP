@@ -3,6 +3,24 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.22.0+sw2019.1] — 2026-12-18
+
+Unofficial AtomGit fork adding SOLIDWORKS 2019 (major 27) compatibility for
+modelling and assemblies.
+
+### Added
+- `compat.py`: release detection from `RevisionNumber`, support gate and
+  feature-level minimum versions. `get_status` now reports `release` and
+  `supported`.
+- `Docs/SW2019.md`: type-library comparison and known limitations.
+
+### Fixed
+- Equation replacement no longer calls `IEquationMgr.SetEquation`, which does
+  not exist in the 2019 type library; it falls back to
+  `SetEquationAndConfigurationOption`.
+- `scripts/introspect_api.py` discovers the installed SolidWorks directory
+  instead of hard-coding the 2026 3DEXPERIENCE path.
+
 ## [0.22.0] — 2026-12-06
 
 Tested on SOLIDWORKS 2027 SP0: the full test suite passes there.
