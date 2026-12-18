@@ -246,6 +246,25 @@ class SolidWorksSession:
         rev = self._sw.RevisionNumber
         return rev() if callable(rev) else rev
 
+    def _legacy_signatures(self) -> bool:
+        """Whether the attached release uses the older COM parameter lists."""
+        return compat.legacy_signatures(self._revision())
+
+    def _error_code(self, obj):
+        """Return (code, is_warning) for a feature/mate in both API shapes."""
+        if not self._legacy_signatures():
+            return obj.GetErrorCode2()
+        warning = win32com.client.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_BOOL, False)
+        code = obj.GetErrorCode2(warning)
+        return code, bool(warning.value)
+
+    def _persist_object(self, extension, ref):
+        """Resolve a persisted reference in both API shapes."""
+        if not self._legacy_signatures():
+            return self._persist_object(extension, ref)
+        error = win32com.client.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
+        return extension.GetObjectByPersistReference3(ref, error)
+
     def _require_model(self):
         """The current document, made SolidWorks' active one first.
 
@@ -3293,7 +3312,7 @@ class SolidWorksSession:
         def rounds(refs, chain=propagate, radius=radius_mm) -> bool:
             model.ClearSelection2(True)
             for ref in refs:
-                binding.wrap(extension.GetObjectByPersistReference3(ref)[0], self._mod.IEntity).Select4(True, None)
+                binding.wrap(self._persist_object(extension, ref), self._mod.IEntity).Select4(True, None)
             trial = self._uniform_fillet(radius, chain)
             model.ClearSelection2(True)
             if trial is None:
@@ -3313,7 +3332,7 @@ class SolidWorksSession:
         alone = [ref for ref in alone if ref not in chained]
 
         def named(refs) -> str:
-            return ", ".join(f"{index_of.get(ref, -1)} ({self._edge_entry(0, extension.GetObjectByPersistReference3(ref)[0])['length_mm']:g} mm)"
+            return ", ".join(f"{index_of.get(ref, -1)} ({self._edge_entry(0, self._persist_object(extension, ref))['length_mm']:g} mm)"
                              for ref in refs)
 
         parts = []
@@ -4352,7 +4371,7 @@ class SolidWorksSession:
                 return f"SolidWorks built no mirror about {where}: mirror features, not sketches."
             return (f"SolidWorks built no mirror about {where}: the mirrored body must touch the original. "
                     "Put the plane on the face where the halves meet.")
-        code, warning = mirror.GetErrorCode2()
+        code, warning = self._error_code(mirror)
         if code:
             return (f"SolidWorks flags the mirror about {where} ({'warning' if warning else 'error'} {code}): "
                     "a copy lands outside the part, or on top of its seed (a seed on the plane). "
@@ -4652,7 +4671,7 @@ class SolidWorksSession:
         """The features that fail to rebuild (errors, not warnings), in tree order."""
         failing = []
         for feat in self._iter_features():
-            code, warning = feat.GetErrorCode2()
+            code, warning = self._error_code(feat)
             if code and not warning:
                 failing.append({"name": feat.Name, "type": feat.GetTypeName2(), **self._error_entry(code, warning)})
         return failing
@@ -4908,7 +4927,7 @@ class SolidWorksSession:
         features = []
         for feat in self._history():
             entry = {"name": feat.Name, "type": feat.GetTypeName2(), "suppressed": self._is_suppressed(feat)}
-            code, warning = feat.GetErrorCode2()
+            code, warning = self._error_code(feat)
             if code:
                 entry["error"] = self._error_entry(code, warning)
             features.append(entry)
@@ -5239,9 +5258,12 @@ class SolidWorksSession:
             "mass_properties": self.get_mass_properties()["mass_properties"],
         }
 
-    @staticmethod
-    def _material_name(part) -> str:
-        applied = part.GetMaterialPropertyName2("")
+    def _material_name(self, part) -> str:
+        # SOLIDWORKS 2019 requires the material database argument as well.
+        if self._legacy_signatures():
+            applied = part.GetMaterialPropertyName2("", "")
+        else:
+            applied = part.GetMaterialPropertyName2("")
         return (applied[0] if isinstance(applied, (list, tuple)) else applied) or ""
 
     @staticmethod
@@ -6601,7 +6623,7 @@ class SolidWorksSession:
     def _mate_trouble(self, mate) -> dict | None:
         """What is wrong with a mate: the error SolidWorks flags, or a face or
         edge it lost without one (a mate entity left without its reference)."""
-        code, warning = mate.GetErrorCode2()
+        code, warning = self._error_code(mate)
         if code:
             return self._error_entry(code, warning)
         details = binding.wrap(mate.GetSpecificFeature2(), self._mod.IMate2)
@@ -7013,7 +7035,7 @@ class SolidWorksSession:
         if mate is None or (status is not None and int(status) != SW_ADD_MATE_NO_ERROR):
             # An over-defining mate is added all the same, in error, and flags the
             # mates it fights (verified), so name those before it goes again.
-            fought = [m.Name for m in self._mates() if m.Name in mates_before and m.GetErrorCode2()[0]]
+            fought = [m.Name for m in self._mates() if m.Name in mates_before and self._error_code(m)[0]]
             self._undo_mate(asm, mates_before, placements)
             raise SolidWorksError(
                 f"Mate '{key}' between {first.Name2}:{face_a} and {second.Name2}:{face_b} "
