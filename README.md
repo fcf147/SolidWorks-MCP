@@ -104,6 +104,12 @@ is in [`src/solidworks_mcp/guide.md`](https://github.com/hjbaard/SolidWorks-MCP/
   Italian, Russian and Chinese; 2024 SP5 passed all but the material check,
   since fixed. The full test suite runs on SOLIDWORKS 2027 SP0 (3DEXPERIENCE
   R2027x), and ran on 2026 up to 0.21.0.
+
+  > **This fork adds SOLIDWORKS 2019 (major 27) support** for the modelling and
+  > assembly tools. See [Docs/SW2019.md](Docs/SW2019.md) for the verification
+  > matrix and known limits. The type library is read from the attached release,
+  > so no hard-coded 2026 signatures are used.
+
   To check your installation, run this with SolidWorks open:
 
   ```bash
