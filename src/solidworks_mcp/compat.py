@@ -18,6 +18,11 @@ YEAR_OFFSET = 1992
 SUPPORTED_MAJORS = {27: "2019", 28: "2020", 33: "2025", 34: "2026", 35: "2027"}
 MIN_MAJOR = 27
 
+# SOLIDWORKS 2019 (v27) declares a few methods differently from the newer
+# typelibs the upstream project was developed against. These are handled by
+# small wrappers in session.py; newer releases keep the upstream call shape.
+LEGACY_SIGNATURE_MAX_MAJOR = 27
+
 # Features whose availability genuinely changed between releases.
 FEATURE_MIN_MAJOR = {
     "z_up_templates": 33,       # Z-up part templates were added in 2025
@@ -63,6 +68,15 @@ def require_supported(revision: str) -> int:
             "do not exist in that release."
         )
     return major
+
+
+def legacy_signatures(revision: str) -> bool:
+    """Whether the attached release uses the older COM signatures.
+
+    Only used for the handful of methods whose parameter list changed, so the
+    newer upstream call shape stays untouched on newer SolidWorks.
+    """
+    return release_major(revision) <= LEGACY_SIGNATURE_MAX_MAJOR
 
 
 def require_feature(revision: str, feature: str) -> None:
