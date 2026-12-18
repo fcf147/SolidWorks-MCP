@@ -254,16 +254,19 @@ class SolidWorksSession:
         """Return (code, is_warning) for a feature/mate in both API shapes."""
         if not self._legacy_signatures():
             return obj.GetErrorCode2()
-        warning = win32com.client.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_BOOL, False)
-        code = obj.GetErrorCode2(warning)
-        return code, bool(warning.value)
+        # The generated early-bound wrapper declares IsWarning as byref and
+        # marshals a plain Python bool itself; passing a VARIANT breaks it.
+        result = obj.GetErrorCode2(False)
+        if isinstance(result, tuple):
+            return result[0], bool(result[1])
+        return result, False
 
     def _persist_object(self, extension, ref):
         """Resolve a persisted reference in both API shapes."""
         if not self._legacy_signatures():
             return self._persist_object(extension, ref)
-        error = win32com.client.VARIANT(pythoncom.VT_BYREF | pythoncom.VT_I4, 0)
-        return extension.GetObjectByPersistReference3(ref, error)
+        result = extension.GetObjectByPersistReference3(ref, 0)
+        return result[0] if isinstance(result, tuple) else result
 
     def _require_model(self):
         """The current document, made SolidWorks' active one first.
@@ -4363,8 +4366,7 @@ class SolidWorksSession:
         dimensions = {"plane_offset": self._first_dimension_name(mirror_plane)} if created else {}
         return self._finish_feature(mirror, name, dimensions=dimensions, fully_defined=True)
 
-    @staticmethod
-    def _mirror_problem(mirror, of_features: bool, where: str) -> str | None:
+    def _mirror_problem(self, mirror, of_features: bool, where: str) -> str | None:
         """Why the mirror just built is no good, or None."""
         if mirror is None:
             if of_features:
