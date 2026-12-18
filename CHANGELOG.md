@@ -20,6 +20,16 @@ modelling and assemblies.
   `SetEquationAndConfigurationOption`.
 - `scripts/introspect_api.py` discovers the installed SolidWorks directory
   instead of hard-coding the 2026 3DEXPERIENCE path.
+- `binding.connect()` falls back to `Dispatch` when `GetActiveObject` cannot
+  find a GUI-launched 2019 instance.
+- `IFeature.GetErrorCode2` and
+  `IModelDocExtension.GetObjectByPersistReference3` use the older byref
+  parameter shape on 2019; `_mirror_problem` is no longer a staticmethod.
+
+### Verified
+- Live selftest on SOLIDWORKS 2019 SP5 (Chinese UI): 14/15 checks pass
+  (modelled threads need a configured Thread Profiles folder).
+- Live assembly integration suite: 44/44 pass.
 
 ## [0.22.0] — 2026-12-06
 
