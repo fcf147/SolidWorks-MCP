@@ -30,6 +30,23 @@ FeatureWorks (feature recognition) integration on SOLIDWORKS 2019.
   registration, FeatureWorks workflow, tool overview and troubleshooting.
 - `FORK_NOTES.md` summarises the downstream changes against upstream
   `main` `ae040212` for reviewers.
+- Cross-client **agent plugin / installer** (`integrations/agent-plugin/`):
+  - `install.py` creates one dedicated runtime environment and registers the
+    SOLIDWORKS 2019 MCP server for DSH (generates a configuration-only MCP
+    bundle), WorkBuddy, CodeBuddy, OpenCode (V2 `mcp.servers`, V1 fallback),
+    Claude Desktop, Cursor and arbitrary `mcpServers` JSON clients; existing
+    servers are preserved, files are backed up, reruns are idempotent, and
+    conflicting entries require `--force`.
+  - `dsh-bundle/` template: `@local/solidworks-mcp-2019` bundle using
+    `@deepseek-ai/dsh-mcp-client` over stdio with `serverName: solidworks`,
+    on-demand tool loading, Chinese/English titles and descriptions and an SVG
+    icon.
+  - `skills/solidworks-mcp-install/SKILL.md`: an agent skill for WorkBuddy,
+    CodeBuddy and OpenCode that walks an agent through status, dry-run,
+    installation, DSH bundle loading, verification and safe conflict handling.
+  - Tests `tests/test_agent_plugin.py` (6 tests) cover DSH bundle rendering,
+    WorkBuddy/OpenCode config merges, backups, idempotence, conflicts, JSONC
+    input and CLI install/status/unregister end-to-end with a temporary home.
 
 ### Fixed / Changed
 - Package version metadata (`pyproject.toml`, `__init__.py`, `server.json`)

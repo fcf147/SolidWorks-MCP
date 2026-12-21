@@ -124,6 +124,34 @@ uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mc
 uv build --out-dir dist
 ```
 
+### 3.6 一键跨客户端安装：Agent 插件（DSH / WorkBuddy / CodeBuddy / OpenCode 等）
+
+仓库自带跨客户端安装器与可复用的 Agent Skill，位于
+[`integrations/agent-plugin/`](integrations/agent-plugin/README.md)。它可以：
+
+- 创建独立的运行时环境 `%LOCALAPPDATA%\solidworks-mcp\venv` 并安装本仓库的 2019 适配版 MCP（不需要使用上游 PyPI 包）；
+- 为 **DSH** 生成可直接通过 **Plugins → Add plugin** 加载的 MCP Connection Bundle（按需加载 98 个工具，不一次性占满上下文）；
+- 为 **WorkBuddy / CodeBuddy / OpenCode / Claude Desktop / Cursor** 写入 MCP 配置：保留其它服务器、修改前自动备份、重复执行幂等、遇到同名冲突默认不覆盖；
+- 可选 `--with-skills` 将 Agent 安装技能复制到 WorkBuddy/CodeBuddy/OpenCode 的全局技能目录，让 Agent 自己完成安装和排查。
+
+推荐先查看状态和预览，再正式安装：
+
+```powershell
+python integrations\agent-plugin\install.py status
+python integrations\agent-plugin\install.py install --client auto --dry-run
+python integrations\agent-plugin\install.py install --client auto
+```
+
+`--client auto` 注册检测到的客户端，并始终生成 DSH Bundle（默认路径
+`%LOCALAPPDATA%\solidworks-mcp\dsh-solidworks-mcp`）。DSH 中通过
+**Plugins → Add plugin** 选择该目录，或让 DSH Agent 用 `plugin_manager` 的
+`install_bundle` 加载它。之后先调用 `mcp__solidworks__load_tools`，再调用
+`mcp__solidworks__get_status` 验证。
+
+详细参数（项目级配置 `--scope project`、`--wheel`、`--force`、`--no-install`、
+`unregister --remove-runtime` 等）和各客户端写入位置见
+[Agent 插件说明](integrations/agent-plugin/README.md)。
+
 ---
 
 ## 4. 在 MCP 客户端中使用

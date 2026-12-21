@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SolidWorks MCP",
+    "description": "Connects the local SOLIDWORKS 2019 MCP server (98 CAD tools) to the agent. Run integrations/agent-plugin/install.py first to generate the runtime, and keep SOLIDWORKS running. Tools load on demand: call mcp__solidworks__load_tools first, then use mcp__solidworks__get_status to check the connection."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "SolidWorks MCP 连接",
+    "description": "连接本机 SOLIDWORKS 2019 MCP 服务器（98 个 CAD 工具）。请先运行 integrations/agent-plugin/install.py 生成运行时，并保持 SOLIDWORKS 正在运行。工具按需加载：先调用 mcp__solidworks__load_tools，再用 mcp__solidworks__get_status 检查连接。"
+  }
+}

@@ -1,0 +1,12 @@
+- insert:
+    - id: solidworks-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: solidworks
+        transport: stdio
+        command: '__SOLIDWORKS_MCP_PYTHON__'
+        args: ['-m', 'solidworks_mcp.server']
+        env:
+          PYTHONIOENCODING: utf-8
+        failOnStartupError: false
+        toolLoading: on-demand

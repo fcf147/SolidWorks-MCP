@@ -1,0 +1,22 @@
+{
+  "name": "@local/solidworks-mcp-2019",
+  "version": "0.22.0+sw2019.3",
+  "private": true,
+  "description": "Connect the local SOLIDWORKS 2019 MCP server to DeepSeek Harness.",
+  "type": "module",
+  "exports": {
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
