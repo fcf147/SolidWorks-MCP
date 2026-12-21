@@ -24,3 +24,7 @@ Thumbs.db
 
 # Claude Code local machine overrides (keep shared settings.json if added)
 .claude/settings.local.json
+
+# Local scratch, probe files and test evidence (not part of the repository)
+.tmp/
+pytest-cache-files-*/

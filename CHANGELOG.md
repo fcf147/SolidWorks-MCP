@@ -25,8 +25,16 @@ FeatureWorks (feature recognition) integration on SOLIDWORKS 2019.
   - Pure-Python option/name mapping in `featureworks.py`; `comtypes` is now a
     Windows dependency for the early-bound FeatureWorks interface.
 - MCP server now exposes **98 tools** (was 95).
+- Complete Chinese README (`README.zh-CN.md`) covering SOLIDWORKS 2019
+  adaptation, building the wheel/sdist, installing artifacts, MCP client
+  registration, FeatureWorks workflow, tool overview and troubleshooting.
+- `FORK_NOTES.md` summarises the downstream changes against upstream
+  `main` `ae040212` for reviewers.
 
 ### Fixed / Changed
+- Package version metadata (`pyproject.toml`, `__init__.py`, `server.json`)
+  is aligned to `0.22.0+sw2019.3`; project URLs point to the maintained AtomGit
+  repository while keeping an `Upstream` link to `hjbaard/SolidWorks-MCP`.
 - Neutral imports now always run with **3D Interconnect off** during
   `LoadFile4`, restoring the user's setting afterwards. On 2019 a STEP/IGES
   part imported with it on was an `MBimport` feature that FeatureWorks could

@@ -1,5 +1,13 @@
 # SolidWorks MCP
 
+[简体中文](README.zh-CN.md) | **English**
+
+> **SOLIDWORKS 2019 downstream fork:** the maintained version is on
+> [AtomGit `main`](https://atomgit.com/summerwindow741/SolidWorks-MCP). See the
+> [Chinese README](README.zh-CN.md) for build and usage instructions, and
+> [FORK_NOTES.md](FORK_NOTES.md) / [Docs/SW2019.md](Docs/SW2019.md) for the full
+> list of changes against upstream.
+
 [![PyPI](https://img.shields.io/pypi/v/solidworks-mcp)](https://pypi.org/project/solidworks-mcp/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/hjbaard/SolidWorks-MCP/blob/main/LICENSE)
 
