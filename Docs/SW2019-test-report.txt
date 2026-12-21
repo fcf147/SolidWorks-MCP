@@ -1,0 +1,251 @@
+SOLIDWORKS 2019 适配测试记录
+==================================================
+最后更新：2026-12-21 10:46 (Asia/Shanghai)
+测试目标：D:\Desktop\solidworks-auto\SolidWorks-MCP-2019
+实机环境：SOLIDWORKS Premium 2019 SP5.0 (revision 27.5.0, 中文界面)
+Python：D:\Desktop\solidworks-auto\repos\hjbaard-swmcp\SolidWorks-MCP-main\.venv\Scripts\python.exe
+PYTHONPATH：D:\Desktop\solidworks-auto\SolidWorks-MCP-2019\src
+
+【结论摘要】
+- 针对 SOLIDWORKS 2019 (major 27, v27.0 类型库) 完成了接口适配，新增配置、
+  自定义属性和按配置插入组件等功能，MCP 工具从 88 个增加到 95 个。
+- 单元测试：427 passed, 371 deselected (pytest -m "not solidworks")。
+- 类型库静态检查：205 个 COM 方法调用，0 个不存在，0 个参数个数不匹配；
+  introspect 确认 swconst/swpublished/sldworks 三个类型库均为 v27.0。
+- Selftest (实机)：14 of 14 checks passed, 1 skipped；exit code 0。
+  唯一 skipped 是缺少可选 Thread Profiles 库的 M10x1.5 螺纹检查。
+- 完整集成测试（371 项 selected）共跑了两轮，两轮都是
+  365 passed, 5 skipped, 1 failed；两轮的唯一失败不同，均已定位修复并单独复测通过：
+    第 1 轮失败：Parasolid x_t 导入后文档隐藏，草图打不开 -> 已修复，test_import 6/6 passed。
+    第 2 轮失败：make_drawing 偶发 0 个尺寸 -> 已加重试/重建，test_drawing 连续两轮 5/5 passed。
+  两轮中其余 365 项均通过，5 个 skipped 都是缺 Thread Profiles 的螺纹用例。
+  按用户要求不再重复跑第三轮完整套件（已启动的第三次后台任务已取消，无遗留文档）。
+  因此尚未有一轮"从开始到结束一次性 366 passed + 5 skipped"的完整记录；
+  在修复后的代码上预期为 366 passed, 5 skipped。
+- 已关闭测试遗留的 SolidWorks 文档，当前没有后台测试进程占用 SolidWorks。
+
+【完整集成测试日志】
+- 修复前基线：.tmp\sw2019-integration-baseline.log
+  366 selected -> 353 passed, 13 failed (36m17s)。
+  13 个失败分类：
+    1) 2019 配合断链错误码差异（报 51 而不是 48）：2 项，已修 FEATURE_ERRORS[51]。
+    2) 缺少 Thread Profiles 库：6 项（5 个螺纹集成用例 + selftest 全通过用例），
+       现 selftest 标记 SKIP，5 个用例缺库时 skip 并说明原因。
+    3) 测试语言/大小写/版本写死：drawing 2 项、joints 1 项、selftest 1 项、text 1 项。
+- 第一轮修复后完整运行：.tmp\sw2019-integration-final.log
+  371 selected -> 365 passed, 5 skipped, 1 failed (37m05s)。
+  唯一失败 tests\test_import.py::test_an_imported_part_can_be_built_on[x_t]。
+- 第二轮完整运行：.tmp\sw2019-integration-final2.log
+  371 selected -> 365 passed, 5 skipped, 1 failed (34m34s)。
+  唯一失败 tests\test_drawing.py::test_a_drawing_shows_every_model_dimension_once
+  （drawing["dimensions"] 为 0，期望 6）。
+- 第三次完整运行：.tmp\sw2019-integration-final3.log（0 字节，用户叫停在启动阶段）。
+
+【第一轮失败：x_t 导入隐藏文档（已修复并复测）】
+现象：导入 Parasolid .x_t 后，在 +x 面上加孔时报
+  Could not open a sketch on the +x face (InsertSketch gave no active sketch)。
+同时 _wake_all 恢复旧文档属性时出现 Windows fatal exception 0x80010105。
+定位（直接 COM 探测，SOLIDWORKS 2019 SP5）：
+  ISldWorks.LoadFile4 导入 .x_t 后得到 Visible=False、PathName=''、ActiveDoc=None 的文档；
+  ActivateDoc3 对隐藏文档返回 (None, 0) 而不激活，导致 SketchManager.InsertSketch(True)
+  打不开草图。设置 model.Visible = True 后立即变为 ActiveDoc，一切恢复。
+修复：
+  - session._import_document：LoadFile4 返回后若 not model.Visible -> model.Visible = True。
+  - session._wake_all：清理恢复属性时捕获所有 Exception（原只捕获 com_error）。
+复测（修复后）：
+  - 单条 [x_t]：1 passed in 8.19s，无 fatal exception。
+  - tests/test_import.py 全部集成用例：6 passed, 4 deselected in 62.06s，无 fatal exception。
+
+【第二轮失败：make_drawing 偶发无尺寸（已加防护并复测）】
+现象：绘制带孔方块工程图时 InsertModelAnnotations3 偶发返回空，dimensions=0。
+处理：
+  - make_drawing 在 InsertModelAnnotations3 返回空时循环 3 次：
+    drawing.ForceRebuild3(False) + drawing.GraphicsRedraw2() 后重试；
+    DuplicateDims=True 保证重试不产生重复尺寸；仍为空则抛出明确错误。
+复测（加防护后）：
+  - tests/test_drawing.py 连续两次运行：各 5 passed (40.21s / 39.70s)。
+  - 额外压力探测 make_drawing 15 次：15/15 dimensions=6, views=4，PDF 约 23.9 KB，
+    每次约 27-31 秒（2019 连续画图变慢是已知现象）。
+  - SolidWorks 当前处于长时间累积状态（12/18 启动，运行数千次调用）。
+
+【本轮新增/修复内容清单】
+源码：
+  src\solidworks_mcp\constants.py
+    - FEATURE_ERRORS[51] = "broken: a face or edge it used is gone"（2019 mate 断链）
+    - CUSTOM_PROPERTY_TYPES / CUSTOM_PROPERTY_TYPE_NAMES（swCustomInfoType_e）
+  src\solidworks_mcp\session.py
+    - connect() 默认在连接时即关闭 swInputDimValOnCreate（输入尺寸值弹窗），
+      整场保持关闭，正常退出 shutdown() 恢复原设置；
+      SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1 永久保持关闭；
+      SOLIDWORKS_MCP_RESTORE_DIM_INPUT=1 恢复旧的每次调用后还原。
+    - 修复 _persist_object() 在非 2019 版本上的无限递归，兼容两种签名。
+    - 新增配置与自定义属性相关方法：
+      list_configurations / add_configuration / activate_configuration /
+      delete_configuration / list_custom_properties / set_custom_property /
+      delete_custom_property；_component_entry 增加 configuration。
+    - add_configuration 用 IConfigurationManager.AddConfiguration；
+      2019 会自动激活新配置（即使传 DontActivate=128），工具自动切回原活动配置。
+    - activate_configuration 回读 GetActiveConfiguration().Name 验证切换
+      （2019 ShowConfiguration2 返回值不可靠）。
+    - 自定义属性用 GetNames + Get4[1:3] + GetType2；2019 Get4 对缺失名也返回 True。
+    - insert_component(..., configuration=...) 用 IAssemblyDoc.AddComponent4。
+    - get_status 增加 active_configuration；describe_installation 增加 release/supported。
+    - _coarse_thread_size 缺库时统一报缺 Thread Profiles 库。
+    - _import_document 使 LoadFile4 隐藏导入文档 Visible=True。
+    - _wake_all 清理容错。
+    - make_drawing 尺寸导入失败时重建重试 3 次。
+  src\solidworks_mcp\selftest.py：CheckSkipped 机制，缺库报 SKIP 且 exit 0。
+  src\solidworks_mcp\server.py：新增 7 个 MCP 工具；insert_component 增加 configuration；
+    正常退出前在 COM 线程调用 session.shutdown() 恢复弹窗设置。
+  src\solidworks_mcp\guide.md：补充配置变体、自定义属性、Thread Profiles 限制说明。
+  scripts\check_sw2019_api.py：理解 [out] 参数的最小输入参数个数。
+文档：
+  README.md、CHANGELOG.md（新增 0.22.0+sw2019.2）、Docs\SW2019.md、本报告。
+测试：
+  tests\test_config_and_properties.py（新增 2 单测 + 4 集成测试）
+  tests\test_compat.py（新增 _persist_object 双签名单测）
+  tests\test_guard.py（更新弹窗默认语义单测）
+  tests\test_dimension_input.py（新增 connect() 关闭弹窗集成测试）
+  tests\test_documents.py、test_drawing.py、test_features.py、test_joints.py、
+  test_selftest.py、test_text.py、test_server_portability.py（2019/中文本地化/UTF-8 适配）
+
+【已实机验证的新功能】
+- tests/test_config_and_properties.py：6 passed
+- MCP server handler 冒烟：list_configurations / add_configuration /
+  activate_configuration / set_custom_property / list_custom_properties /
+  delete_custom_property / delete_configuration / get_status.active_configuration 均正常。
+- 输入尺寸弹窗：connect() 后 swInputDimValOnCreate=False；
+  直接 new_part + add_box 与 MCP 工具调用均不再弹出"修改"确认框。
+- 配置变体：独立配置、派生配置、各配置独立尺寸（8000->20000 mm3 来回切换正常）。
+- 自定义属性：文档级与配置级隔离；text/number/double/yesno/date 可写可读可删；
+  2019 会把 double 存成 number 类型（如 1.250000，resolved=1.25）。
+- 组件按配置插入：AddComponent4 插入 Tall 得到 40x20x25，默认得到 40x20x10。
+
+【环境备注】
+- 本机 SOLIDWORKS 2019 未安装 Thread Profiles 库（文件位置为空），
+  因此外螺纹 add_thread、内螺纹、Hole Wizard 的 modeled 螺纹暂不可用；
+  selftest 会显示 SKIP 并说明原因，不会误报为代码失败。
+- 中文界面自动命名是本地化的（默认配置显示"默认"，角度配合显示"角度1"等），
+  所有工具返回 SolidWorks 实际名称，测试已改为使用接口返回的名称。
+- 典型复现命令：
+  $py -m pytest -q -m "not solidworks" -p no:cacheprovider
+  $py -m solidworks_mcp.server --selftest
+  $py scripts\check_sw2019_api.py --sw-dir "D:\Program Files\SOLIDWORKS Corp\SOLIDWORKS"
+  $py -m pytest -q -m solidworks --tb=short -p no:cacheprovider
+
+==================================================
+2026-12-21 11:35 FeatureWorks（特征识别）对接与验证
+==================================================
+【接口与安装情况】
+- SOLIDWORKS 2019 SP5 中文版安装目录 fworks\ 下存在：
+  FWorks.tlb（FeatureWorks 2019 Type Library，v1.0，库 GUID {7CF8CA03-1DCE-11D1-A89B-0020AF351FA9}）、
+  fworks.dll（COM 服务器，CLSID {7CF8CA03-1DCE-11D1-A89B-0020AF351FA9}）、
+  FWorksFunc.dll（特征识别实现，6.57 MB）等。
+- IFeatureWorksApp（IID {16B0AE51-0817-11D7-A7F8-0006299907FB}）方法：
+    RecognizeFeatureAutomatic(options As Integer) As Integer（识别到的特征数）
+    RecognizeFeatureInteractive(FeatureType As String, options As Integer) As Boolean
+    CreateFeatures(CreationOptions As Short/Integer) As Boolean
+    SetPerformanceOptions(Short) As Boolean
+    SetAdvancedOptions(Short) As Boolean
+    BubbleTipCallback / HelpErrCallback（内部/帮助回调，不使用）
+- 选项位值（FWorks.tlb 与 VB6 帮助一致）：
+    自动识别：Extrudes=1, Volume=2, Revolves=4, Holes=8, Fillet/Chamfer=16,
+      Ribs=32, BaseFlange=64, SketchedBend=128, AutoEdgeFlange=256, AutoHemFlange=512；
+      默认标准组 1+2+4+8+16+32=63；all=1023；sheet_metal=960。
+    交互识别：ChainFeatures=1, NormalToSketch=2, RecognizeSimilar=4（API 文档明确不支持
+      RecognizeSimilar/Local Recognition/Pattern/Combine/Re-recognize）。
+    CreateFeatures：AddConstraintsToSketch=1, AllowFailFeatureCreation=2。
+    Advanced：AddConstraintsToSketch=1, AllowFailFeatureCreation=2,
+      AllowWizardHoleRecognition=4。
+    Performance：DoNotPerformBodyCheck=1, DoNotPerformIntrusionCheck=2。
+- 加载方式：SolidWorks 启动时并不加载 FeatureWorks；必须先
+    sw.LoadAddIn(<install>\fworks\FWorksFunc.dll)
+    sw.LoadAddIn(<install>\fworks\fworks.dll)
+  之后 GetAddInObject("FeatureWorks.FeatureWorksApp") 才返回对象。
+  服务器在首次调用 FeatureWorks 工具时懒加载；依赖 comtypes（已在 pyproject.toml 声明）。
+
+【2019 实测发现的关键差异（已在代码中处理）】
+1) 首次调用“预热”现象：
+   刚加载 FeatureWorks 后，对有效导入体第一次调用 RecognizeFeatureAutomatic 返回 0、
+   RecognizeFeatureInteractive 返回 False；紧接着第二次调用能识别成功（自动和交互均复现，
+   comtypes/C# 早绑定与 pywin32 晚绑定自动调用均如此）。服务器对识别调用自动重试一次。
+2) 交互识别不能用 pywin32 晚绑定：
+   fw.RecognizeFeatureInteractive("Fillet", 0) 在 pywin32 dynamic 甚至原生 VBScript
+   GetObject 晚绑定下均报 com_error (-2147352571, 类型不匹配, wCode 1)，与 FeatureType
+   字符串、选项值、选择的面试错均无关。改用 comtypes 从 FWorks.tlb 生成的早绑定
+   IFeatureWorksApp（ctypes vtable）后成功；同时 SetAdvancedOptions 等接口也通过早绑定调用。
+3) FeatureType 使用内部短标识，不是完整 UI 标题：
+   用早绑定实测成功：
+     "Fillet" -> 圆角面选择 -> True（第二次调用）
+     "Chamfer" -> 倒角面选择 -> True
+     "HoleWzd" -> 圆柱孔壁选择 -> True（"Hole"/"Simple Hole"/"SketchHole" 均失败）
+     "Boss" -> 平面选择（代表拉伸轮廓）-> True（"Boss Extrude"/"Extrude"/"Base-Extrude" 均失败）
+   featureworks.py 已做别名映射（如 Hole/Hole Wizard->HoleWzd, Extrude/Boss Extrude->Boss,
+   Cut Extrude->Cut 等），未知标识原样透传。
+4) 自动识别必须针对 BaseBody/Imported 特征：
+   若 STEP 用 3D Interconnect ON 导入，得到 MBimport 特征，自动识别重试 3 次均返回 0；
+   将 3D Interconnect 关掉后同一 STEP 导入为 BaseBody，自动识别成功。
+   session._import_document 已改为对所有中性格式导入（STEP/IGES/Parasolid/零件和装配）
+   临时关闭 3D Interconnect 并在结束时恢复用户设置；tests/test_import.py 6 个集成测试复跑通过。
+5) 识别状态是中间态：
+   Recognize... 成功会消耗/隐藏导入特征（FeatureManager 里 BaseBody 消失），必须随后调用
+   CreateFeatures；若未调用就关闭文档，FeatureWorks 内部状态可能残留，后续识别返回 0/False，
+   需要重载/重新打开或重启 SolidWorks。因此工具默认原子执行 recognize+create；
+   仅在显式 create=False 时保存待创建上下文（_featureworks_pending：识别前特征与体积快照），
+   再由 create_recognized_features() 创建，保证可以报告体积是否保持。
+6) 参数与返回值怪癖：
+   SetAdvancedOptions(0)/SetPerformanceOptions(0) 在 2019 早绑定/晚绑定下都出现过 False，
+   返回值不可靠；工具只在指定时调用，记为 settings.xxx.returned_true，不因此中断识别。
+
+【实现文件】
+  src\solidworks_mcp\featureworks.py（纯 Python：选项位表、别名解析、FeatureType 短标识映射）
+  src\solidworks_mcp\session.py（_featureworks_app/_featureworks_set_settings/
+    _select_featureworks_bodies/_featureworks_outcome 等；recognize_features、
+    recognize_feature_interactive、create_recognized_features 三个公开会话方法）
+  src\solidworks_mcp\server.py（新增 3 个 MCP 工具，工具总数 95 -> 98）
+  pyproject.toml（Windows 依赖 comtypes>=1.4）
+  tests\test_featureworks_options.py（7 个纯单测）
+  tests\test_featureworks.py（3 个实机集成测试）
+  README.md、CHANGELOG.md、Docs\SW2019.md、src\solidworks_mcp\guide.md 已更新。
+
+【最终验证结果（均在本机 2019 SP5 实机/实库上）】
+- tests/test_featureworks_options.py：7 passed in 0.04s
+- tests/test_featureworks.py：3 passed in 35.53s，无 fatal exception
+    * test_featureworks_recognizes_an_imported_step_automatically
+        STEP -> BaseBody -> recognize_features() -> recognized=1, created=True；
+        new_features 含 基准面1/草图1/凸台-拉伸1；体积 7717.256661 -> 7717.256661 mm3。
+    * test_featureworks_recognizes_a_fillet_interactively_from_a_face
+        .x_t 圆角体 -> 选 curved face index 6 -> recognize_feature_interactive("Fillet",[6])
+        -> recognized=1, created=True, new_features 含 圆角1；体积 7922.743339 保持不变。
+    * test_featureworks_can_be_staged_and_then_created
+        create=False 暂存（pending=True, new_features=[]）-> create_recognized_features()
+        -> created=True，体积保持 8000.0 mm3，新特征含 Extrusion。
+- 通过 run_guarded/_quiet_ui 的实机验证：
+    .tmp\fw_guard_probe.log
+      自动 STEP：5.32s 完成，recognized=1、volume_preserved=True；
+      交互圆角：3.90s 完成，recognized=1、volume_preserved=True。
+    .tmp\featureworks-integration2.log：3 passed, 35.53s，fatal exception 计数 0。
+    .tmp\featureworks-staged.log：1 passed, 14.21s，fatal exception 计数 0。
+- 额外交互类型实机探测（每次重载 FeatureWorks 后）：
+    Fillet、Chamfer、HoleWzd、Boss 均返回 True 并 CreateFeatures(1)=True；
+    探测脚本/日志：.tmp\fw_interactive_probe*.log、.tmp\fw_interactive_more_probe.log、
+    .tmp\fw_interactive_types_probe.log。
+- tests/test_import.py：6 passed, 4 deselected in 62.05s（3D Interconnect 始终关闭修改后复跑）。
+- 单元测试：437 passed, 374 deselected in 12.07s（FeatureWorks 单元测试已并入）。
+- 静态 API 检查：scripts\check_sw2019_api.py 现在同时加载 sldworks.tlb 与
+  fworks\FWorks.tlb；结果 210 methods called, missing: 0, bad arity: 0
+  （comtypes 的 GetActiveObject/GetModule 与 QueryInterface 属辅助调用，不当作 SolidWorks COM 方法）。
+- 按要求未再跑完整 371+3 项集成套件；上方 11:xx 的完整套件历史结果保持有效，
+  FeatureWorks 只运行了上述定向测试。
+- 已清理测试遗留文档（_wake_all 现在跳过已关闭文档的 COM 对象，避免
+  RPC_E_SERVERFAULT 0x80010105 的 faulthandler 噪声；上述日志中 fatal exception 均为 0）。
+
+【已知限制/后续注意事项】
+- FeatureWorks 是可选安装/可选许可；缺失 fworks 文件时工具给出明确安装提示，
+  测试在缺少 FeatureWorks 时 skip。
+- 仅自动/交互识别 + CreateFeatures；API 无 Combine/Re-recognize/Pattern/Local Recognition/
+  Recognize Similar/钣金固定面线索设置。
+- 交互其它内部标识（Cut/Revolution/RevCut/VarFillet/Draft/Shell/Sweep/SweepCut/Blend/
+  Thicken 等）已做别名映射，但 2019 实机只逐一验证了 Fillet/Chamfer/HoleWzd/Boss。
+- 3D Interconnect 现在对中性格式导入始终关闭（以获得可识别、可编辑的 BaseBody），
+  不再提供关联式 3D Interconnect 导入选项。

@@ -33,14 +33,16 @@ it "looks about right".
   through the agent.
 - **Real CAD, not just primitives.** Extrude, revolve, sweep, loft and splines;
   holes, counterbores, slots and pockets on any face; rounded polygon corners; ISO holes from the Hole Wizard; real ISO metric threads;
-  fillets, chamfers, shells, patterns, mirrors, ribs, equations and materials. Assemblies
+  fillets, chamfers, shells, patterns, mirrors, ribs, equations and materials. FeatureWorks
+  (automatic and interactive feature recognition) rebuilds an imported STEP/IGES/Parasolid body's
+  editable feature tree. Assemblies
   with mates and interference checks. STEP/STL/3MF export and screenshots.
-  Engraved and embossed text. Work on existing parts: list, delete, suppress and reorder features; read, extrude and cut a person's sketches; import STEP. Colours per part or component. Joints with concentric and angle mates, checked over their range. Printability checks and dimensioned drawings. Planes at any offset or angle. Several bodies per part, combined and split. Variable fillets and full rounds. Free sketches with tangent arcs and splines. Configurations (including derived variants) and per-configuration or document custom properties, with assembly components inserted in a chosen configuration. 95 tools in total.
+  Engraved and embossed text. Work on existing parts: list, delete, suppress and reorder features; read, extrude and cut a person's sketches; import STEP. Colours per part or component. Joints with concentric and angle mates, checked over their range. Printability checks and dimensioned drawings. Planes at any offset or angle. Several bodies per part, combined and split. Variable fillets and full rounds. Free sketches with tangent arcs and splines. Configurations (including derived variants) and per-configuration or document custom properties, with assembly components inserted in a chosen configuration. FeatureWorks feature recognition (automatic and interactive) on imported bodies. 98 tools in total.
 - **It fails loud.** A call that cannot do what was asked returns
   `{ok: false, error}` with the cause, never silently wrong geometry.
 - **A fixed, typed tool surface.** There is no "run arbitrary code" tool; the
   agent can only do what the tools allow.
-- **Tested against real SolidWorks.** 776 tests; each feature's integration test
+- **Tested against real SolidWorks.** 811 tests; each feature's integration test
   compares the result with a hand calculation.
 - **Local.** It talks to your running SolidWorks over COM; the server itself
   makes no network calls.
@@ -106,12 +108,18 @@ is in [`src/solidworks_mcp/guide.md`](https://github.com/hjbaard/SolidWorks-MCP/
   R2027x), and ran on 2026 up to 0.21.0.
 
   > **This fork adds SOLIDWORKS 2019 (major 27) support** for the modelling and
-  > assembly tools, plus configurations and custom properties. The complete
-  > 366-test integration suite passes on SOLIDWORKS 2019 SP5 (the five
-  > Thread-Profiles tests skip when that optional library is not installed).
-  > See [Docs/SW2019.md](Docs/SW2019.md) for the verification matrix, API
+  > assembly tools, plus configurations and custom properties. The 371-test
+  > integration suite was validated on SOLIDWORKS 2019 SP5: two full runs each
+  > passed 365 of the 366 runnable tests and skipped the 5 Thread-Profiles tests;
+  > the one 2019-specific failure in each run was fixed and its suite re-ran
+  > green. See [Docs/SW2019.md](Docs/SW2019.md) for the verification matrix, API
   > differences and known limits. The type library is read from the attached
   > release, so no hard-coded 2026 signatures are used.
+  >
+  > FeatureWorks requires SOLIDWORKS Professional/Premium with the FeatureWorks add-in installed and
+  > licensed; `comtypes` is installed on Windows for early-bound FeatureWorks calls. On 2019 SP5,
+  > automatic recognition on STEP/Parasolid and interactive `Fillet` recognition are live-tested in
+  > `tests/test_featureworks.py` (3 passed), alongside feature-type mapping unit tests.
 
   To check your installation, run this with SolidWorks open:
 
@@ -155,6 +163,13 @@ may still change. See [CHANGELOG.md](https://github.com/hjbaard/SolidWorks-MCP/b
 - **A feature returns `{ok: false, error: ...}`** — that is by design: every tool
   fails loud with a readable message rather than silently producing wrong
   geometry. Read the message; it names the likely cause.
+- **FeatureWorks recognizes nothing / says it needs an imported body** — `recognize_features`
+  works on an imported/dumb body (`BaseBody`), not on a parametric model built with `add_box`.
+  Open a STEP/IGES/Parasolid with `open_part` (which now imports with 3D Interconnect off) and
+  call it again. If FeatureWorks was left in an intermediate state after an earlier tool was
+  interrupted, reopen the part or restart SOLIDWORKS before retrying. Interactive recognition
+  uses `faces=[...]` from `list_faces`; `HoleWzd`, `Fillet`, `Chamfer` and `Boss` are verified on
+  2019 SP5. FeatureWorks loads `comtypes` lazily; reinstall project dependencies if it is missing.
 - **The full test suite runs on SOLIDWORKS 2027 (3DEXPERIENCE R2027x).** On other
   builds the verified enum values or method signatures may differ — re-run
   `scripts/introspect_api.py` to inspect your installed typelib.
@@ -324,6 +339,25 @@ room wall instead of its outer skin.
 All linear dimensions are **millimetres**; the server converts to/from the
 SolidWorks-internal metre/radian units at the boundary.
 
+### FeatureWorks tools (feature recognition)
+
+FeatureWorks recognizes an imported/dumb solid body and rebuilds editable SolidWorks features.
+`open_part` imports STEP/IGES/Parasolid with 3D Interconnect off so the body is a
+FeatureWorks-recognisable `BaseBody`. FeatureWorks must be installed and licensed.
+
+| Tool | Purpose |
+|---|---|
+| `recognize_features(options, create, creation_options, advanced_options, performance_options)` | Automatic recognition (default six standard groups: extrudes, volume, revolves, holes, fillets_chamfers, ribs; also `base_flange`, `sketched_bend`, `auto_edge_flange`, `auto_hem_flange`, `all`, `sheet_metal`). With `create=True` (default) immediately calls `CreateFeatures` and returns `recognized`, `new_features`, `feature_count`, `dimension_count`, and before/after volume with `volume_preserved`. `create=False` stages the recognised features for `create_recognized_features`. Options are names, comma-separated strings or raw bit masks. |
+| `recognize_feature_interactive(feature_type, faces, options, create, ...)` | Recognise one feature from face index(es) in `list_faces()` (or the current SolidWorks selection when `faces` is omitted). Friendly aliases map to FeatureWorks identifiers: `Boss`/`Boss Extrude`, `Cut`, `Revolution`, `RevCut`, `Fillet`, `Chamfer`, `HoleWzd`/`Hole`, `VarFillet`, `Draft`, `Shell`, `Sweep`, `SweepCut`, `Blend`, `Thicken`. `options`: `chain` (bit 1), `normal_to_sketch` (bit 2). Default `create=True`; `create=False` stages the feature. |
+| `create_recognized_features(creation_options)` | Create features previously recognised with `create=False`. `creation_options`: `add_constraints`, `allow_failed`. Recommended only for staged workflows; the atomic default of the recognition tools avoids leaving FeatureWorks intermediate state between calls. |
+
+Verified live on SOLIDWORKS 2019 SP5: automatic recognition on STEP and `.x_t` (preserves volume and
+creates an `Extrusion` feature), interactive `Fillet`, `Chamfer`, `HoleWzd` and `Boss`; staged
+automatic recognition followed by `create_recognized_features`. The API does not expose FeatureWorks
+UI operations such as combining/re-recognizing features, pattern recognition, Local Recognition or
+Recognize Similar. `SetPerformanceOptions` and `SetAdvancedOptions` accept the documented masks but
+their Boolean return on 2019 is unreliable; the tool reports `settings.<name>.returned_true`.
+
 ## Architecture
 
 ```
@@ -395,3 +429,14 @@ Feedback and contributions are welcome.
   properties, and assembly components inserted in a chosen configuration.
   Component patterns, in-context features and Simulation (FEA) are still out
   of scope.
+- FeatureWorks (M8): automatic and interactive feature recognition on imported
+  STEP/IGES/Parasolid bodies, with staged or immediate feature creation. The
+  API supports features on imported bodies; FeatureWorks operations not exposed
+  by `IFeatureWorksApp` (combining, re-recognising, patterns, Local
+  Recognition, Recognize Similar, sheet-metal fixed-face clues) are not
+  available through MCP. Interactive feature names follow FeatureWorks'
+  internal identifiers; `Boss`, `Cut`, `Fillet`, `Chamfer`, `HoleWzd`,
+  `VarFillet`, `Draft`, `Shell`, `Sweep` are mapped, with `Boss`, `Fillet`,
+  `Chamfer` and `HoleWzd` verified on 2019 SP5. Imported parts are now always
+  loaded with 3D Interconnect off (so STEP/IGES arrive as editable BaseBody,
+  not MBimport); associative 3D Interconnect import is not offered.

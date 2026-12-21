@@ -1375,6 +1375,74 @@ async def get_assembly_bounding_box() -> dict:
     return await _call(_session.get_assembly_bounding_box)
 
 
+@mcp.tool()
+async def recognize_features(options: list[str] | str | int | None = None,
+                            create: bool = True,
+                            creation_options: list[str] | str | int | None = None,
+                            advanced_options: list[str] | str | int | None = None,
+                            performance_options: list[str] | str | int | None = None) -> dict:
+    """FeatureWorks: automatically recognise features on an imported solid body and create them.
+
+    Open a STEP/IGES/Parasolid file with open_part first; FeatureWorks works on
+    the imported/dumb body, not on a model built with add_box etc. Options can
+    be a list, comma-separated string or integer mask. Automatic groups:
+    extrudes, volume, revolves, holes, fillets_chamfers, ribs, base_flange,
+    sketched_bend, auto_edge_flange, auto_hem_flange; "all" selects all ten,
+    "sheet_metal" the four sheet-metal groups, and the default is the six
+    standard groups (extrudes, volume, revolves, holes, fillets_chamfers, ribs).
+    With create=True (default) the recognised features are created at once,
+    giving a normal editable feature tree. create=False stages them for
+    create_recognized_features. creation_options: add_constraints,
+    allow_failed. advanced_options: add_constraints, allow_failed,
+    wizard_holes. performance_options: skip_body_check, skip_intrusion_check.
+    Returns recognised count, new_features, feature_count, dimension_count and
+    before/after volume with volume_preserved. On 2019 the first call after
+    loading FeatureWorks can return 0; the tool retries once automatically.
+    """
+    return await _call(_session.recognize_features, options, create, creation_options,
+                       advanced_options, performance_options)
+
+
+@mcp.tool()
+async def recognize_feature_interactive(feature_type: str,
+                                        faces: list[int] | None = None,
+                                        options: list[str] | str | int | None = None,
+                                        create: bool = True,
+                                        creation_options: list[str] | str | int | None = None,
+                                        advanced_options: list[str] | str | int | None = None,
+                                        performance_options: list[str] | str | int | None = None) -> dict:
+    """FeatureWorks: interactively recognise one feature type from face(s) of an imported body.
+
+    feature_type accepts FeatureWorks' identifiers or friendly aliases:
+    Boss / Boss Extrude (extrude), Cut (cut-extrude), Revolution, RevCut,
+    Fillet, Chamfer, HoleWzd (hole), VarFillet, Draft, Shell, Sweep, SweepCut,
+    Blend, Thicken, etc. Verified live on 2019 SP5: Boss, Fillet, Chamfer and
+    HoleWzd. faces is a list of face indices from list_faces (one fillet or
+    chamfer face; a hole's cylindrical face; the complete face set for other
+    features); omit faces to use the current SolidWorks selection. options:
+    chain (follow tangent chained faces, bit 1), normal_to_sketch (bit 2);
+    default 0. create=True creates the feature immediately (default); False
+    stages it for create_recognized_features. Other option arguments are as
+    for recognize_features. Returns feature_type, faces, new_features, volume
+    before/after and volume_preserved.
+    """
+    return await _call(_session.recognize_feature_interactive, feature_type, faces, options,
+                       create, creation_options, advanced_options, performance_options)
+
+
+@mcp.tool()
+async def create_recognized_features(creation_options: list[str] | str | int | None = None) -> dict:
+    """FeatureWorks: create features already recognised in a staged call.
+
+    Use after recognize_features(..., create=False) or
+    recognize_feature_interactive(..., create=False). creation_options:
+    add_constraints (bit 1), allow_failed (bit 2). Creating immediately after
+    recognition is recommended because FeatureWorks keeps the recognised
+    features only in an intermediate state until CreateFeatures succeeds.
+    """
+    return await _call(_session.create_recognized_features, creation_options)
+
+
 def main() -> None:
     """Entry point: run the MCP server over stdio, or the selftest with --selftest."""
     parser = argparse.ArgumentParser(prog="solidworks-mcp", description="MCP server for a running SolidWorks.")

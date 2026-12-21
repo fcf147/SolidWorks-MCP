@@ -23,8 +23,10 @@ import sys
 
 import pythoncom
 
-# Windows GDI / pywin32 helpers that happen to be PascalCase but are not COM.
-NON_COM_NAMES = {"EnumFontFamilies", "GetDC", "ReleaseDC", "VARIANT"}
+# Windows GDI / pywin32 / comtypes helpers that happen to be PascalCase but
+# are not SolidWorks COM methods.
+NON_COM_NAMES = {"EnumFontFamilies", "GetDC", "ReleaseDC", "VARIANT",
+                 "GetActiveObject", "GetModule", "QueryInterface"}
 
 SEARCH_GLOBS = [
     r"C:\Program Files\SOLIDWORKS Corp\SOLIDWORKS",
@@ -91,7 +93,14 @@ def main(argv=None):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     session = args.session or os.path.join(root, "src", "solidworks_mcp", "session.py")
     calls = collect_calls(session)
-    sigs = signatures(os.path.join(sw_dir, "sldworks.tlb"))
+    typelibs = [os.path.join(sw_dir, "sldworks.tlb")]
+    fworks_tlb = os.path.join(sw_dir, "fworks", "FWorks.tlb")
+    if os.path.isfile(fworks_tlb):
+        typelibs.append(fworks_tlb)
+    sigs = {}
+    for typelib in typelibs:
+        for name, shapes in signatures(typelib).items():
+            sigs.setdefault(name, set()).update(shapes)
 
     missing = sorted(name for name in calls if name not in sigs)
     bad = []
@@ -104,7 +113,7 @@ def main(argv=None):
             if not any(required <= count <= total for required, total in sigs[name]):
                 bad.append((name, count, sorted(sigs[name])))
 
-    print(f"typelib: {os.path.join(sw_dir, 'sldworks.tlb')}")
+    print(f"typelibs: {', '.join(typelibs)}")
     print(f"COM methods called: {len(calls)}; missing: {len(missing)}; bad arity: {len(bad)}")
     for name in missing:
         print("MISSING", name)

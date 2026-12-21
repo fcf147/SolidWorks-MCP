@@ -29,7 +29,7 @@ import pythoncom
 import win32com.client
 import win32gui
 
-from . import __version__, binding, compat, free_sketch
+from . import __version__, binding, compat, featureworks, free_sketch
 from .constants import (
     FEATURE_ERRORS,
     DRAWING_FORMATS,
@@ -179,12 +179,13 @@ class SolidWorksSession:
         self._model = None    # current IModelDoc2
         self._quiet_depth = 0  # inside _quiet_ui
         self._reading = 0      # inside a tool that only reads (_reads_only)
-        self._to_wake = []     # (document, [(object, property)]) to switch back on after it
+        self._to_wake = []     # (document, title, [(object, property)]) to switch back on after it
         self._guard_depth = 0  # inside run_guarded
         self._previous_active = None  # title of the document a call took the front from
         self._dimension_input_held = None  # this call switched "input dimension value" off
         self._keep_dimension_input_off = False  # keep "input dimension value" off for the whole session
         self._restore_dimension_input_on_exit = None  # original popup setting, put back on clean shutdown
+        self._featureworks_pending = None  # context saved by a staged FeatureWorks recognition
 
     # --- connection -----------------------------------------------------------
 
@@ -597,13 +598,15 @@ class SolidWorksSession:
         """Import a STEP/IGES/Parasolid file; a document of the other type is
         closed again (components and all) with the tool that does take it.
 
-        An assembly is imported with 3D Interconnect switched off for the call:
-        with it on, the parts arrive wrapped in one sub-assembly, out of reach
-        of list_components and add_mate. The user's setting is restored after.
+        Neutral files are imported with 3D Interconnect switched off for the
+        call. With it on, an assembly's parts arrive wrapped in one sub-assembly
+        (out of reach of list_components/add_mate), and on 2019 a part arrives
+        as an ``MBimport`` feature that FeatureWorks cannot recognise; switching
+        it off gives the ordinary editable ``BaseBody`` in both cases. The
+        user's setting is restored after.
         """
         interconnect = sw.GetUserPreferenceToggle(SW_TOGGLE_3D_INTERCONNECT)
-        if doc_type == SW_DOC_ASSEMBLY:
-            sw.SetUserPreferenceToggle(SW_TOGGLE_3D_INTERCONNECT, False)
+        sw.SetUserPreferenceToggle(SW_TOGGLE_3D_INTERCONNECT, False)
         before = {d.GetTitle() for d in self._open_documents()}
         try:
             doc, errors = self._load_file(sw, abs_path)
@@ -620,6 +623,12 @@ class SolidWorksSession:
                                    if doc_type == SW_DOC_PART else
                                    f"{name} holds a single part, not an assembly: open it with open_part.")
                                   + self._close_new_documents(before))
+        # SOLIDWORKS 2019's LoadFile4 returns an imported STEP/IGES/Parasolid
+        # document hidden and inactive (ActiveDoc is None). ActivateDoc3
+        # refuses a hidden document, so the first InsertSketch(True) opens no
+        # sketch on the imported body. Making it visible also activates it.
+        if not model.Visible:
+            model.Visible = True
         return model
 
     def _close_new_documents(self, before: set) -> str:
@@ -4302,6 +4311,11 @@ class SolidWorksSession:
     def _quiet(self, model) -> None:
         """Stop `model`'s view, feature tree and sketcher from redrawing, noting
         what was on so _wake_all switches just that back on."""
+        title = None
+        try:
+            title = str(model.GetTitle())
+        except Exception:
+            pass
         view = binding.wrap(model.ActiveView, self._mod.IModelView)
         features = binding.wrap(model.FeatureManager, self._mod.IFeatureManager)
         sketches = binding.wrap(model.SketchManager, self._mod.ISketchManager)
@@ -4312,16 +4326,26 @@ class SolidWorksSession:
                 setattr(target, prop, False)
                 switched.append((target, prop))
         if switched:
-            self._to_wake.append((model, switched))
+            self._to_wake.append((model, title, switched))
 
     def _wake_all(self) -> None:
         to_wake, self._to_wake = self._to_wake, []
-        for model, switched in to_wake:
+        try:
+            open_titles = {d.GetTitle() for d in self._open_documents()}
+        except Exception:
+            open_titles = None
+        for model, title, switched in to_wake:
+            # Touching a COM model that a tool closed (or that was hidden by
+            # an import) raises RPC_E_SERVERFAULT (0x80010105), which Python's
+            # faulthandler prints even when caught. Skip stale documents
+            # before reading any property on their old COM objects.
+            if title is not None and open_titles is not None and title not in open_titles:
+                continue
             try:
                 for target, prop in switched:
                     setattr(target, prop, True)
                 model.GraphicsRedraw2()
-            except pythoncom.com_error:
+            except Exception:  # noqa: BLE001 - best-effort restore: the document may be closed or hidden
                 pass  # the document was closed during the call: nothing left to show
 
     def _command_in_progress(self, flag):
@@ -6243,8 +6267,23 @@ class SolidWorksSession:
                 raise SolidWorksError("SolidWorks could not place the isometric view.")
             iso.UseSheetScale = True
             # DuplicateDims True leaves out repeats: each dimension in one view
-            dimensions = sheets.InsertModelAnnotations3(SW_IMPORT_ENTIRE_MODEL, SW_INSERT_DIMENSIONS,
-                                                        True, True, False, False) or ()
+            # On 2019 the annotation import occasionally comes back empty when
+            # the freshly created views have not finished updating. Rebuild and
+            # retry rather than returning a blank drawing; DuplicateDims keeps
+            # a retry from placing repeats if the first one did place them.
+            dimensions = ()
+            for _ in range(3):
+                dimensions = sheets.InsertModelAnnotations3(SW_IMPORT_ENTIRE_MODEL, SW_INSERT_DIMENSIONS,
+                                                            True, True, False, False) or ()
+                if dimensions:
+                    break
+                drawing.ForceRebuild3(False)
+                drawing.GraphicsRedraw2()
+            if not dimensions:
+                raise SolidWorksError(
+                    "SolidWorks placed no model dimensions in the drawing: the views did not update in time. "
+                    "Try make_drawing again, or switch off Enhanced graphics performance in SolidWorks."
+                )
             views = []
             view = binding.wrap(sheets.GetFirstView(), self._mod.IView)  # the sheet itself comes first
             view = binding.wrap(view.GetNextView(), self._mod.IView)
@@ -7791,3 +7830,521 @@ class SolidWorksSession:
         return {"ok": True, "deleted": existing, "configuration": config_name or None,
                 "scope": "configuration" if config_name else "document",
                 "count": len(remaining), "remaining": remaining}
+
+    # --- FeatureWorks (feature recognition) -------------------------------------
+    #
+    # SOLIDWORKS 2019 ships FeatureWorks as an in-process COM server in
+    # <install>\fworks\fworks.dll, with FWorksFunc.dll holding the recognisers
+    # and FWorks.tlb the IFeatureWorksApp interface. Verified live on 2019 SP5:
+    #  * LoadAddIn(FWorksFunc.dll, fworks.dll) makes
+    #    GetAddInObject("FeatureWorks.FeatureWorksApp") available.
+    #  * pywin32's late-bound IDispatch cannot call the string-taking
+    #    RecognizeFeatureInteractive (SolidWorks 2019 returns DISP_E_TYPEMISMATCH
+    #    in VBScript too), so the early-bound comtypes interface is used. This
+    #    also makes SetAdvancedOptions/SetPerformanceOptions work.
+    #  * After a fresh load the first recognition call can answer 0/False even
+    #    on a good body; the second call recognises it. Every call therefore
+    #    retries once before reporting that nothing was recognised.
+    #  * An automatic call needs the imported BaseBody/Imported feature(s)
+    #    selected. Calling Recognize and never CreateFeatures leaves
+    #    FeatureWorks in an intermediate state, so the default is atomic
+    #    recognise-and-create; create=False is available for staged workflows
+    #    and must be finished with create_recognized_features.
+
+    FEATUREWORKS_PROGID = "FeatureWorks.FeatureWorksApp"
+    _FEATUREWORKS_IMPORTED_TYPES = ("BaseBody", "Imported")
+    _FEATUREWORKS_INTERCONNECT_TYPES = ("MBimport",)
+
+    def _featureworks_app(self):
+        """The early-bound IFeatureWorksApp of the running SolidWorks.
+
+        Loads FeatureWorks on first use and binds the current document's active
+        object. comtypes is imported lazily so the server still starts on
+        systems where FeatureWorks (or comtypes) is not installed.
+        """
+        try:
+            import comtypes.client
+        except Exception as exc:  # ImportError or a broken comtypes cache
+            raise SolidWorksError(
+                "FeatureWorks integration needs the 'comtypes' package (Windows). "
+                "Install the project dependencies again, e.g. pip install comtypes."
+            ) from exc
+        try:
+            app_dir = str(self._sw.GetExecutablePath())
+        except pythoncom.com_error:
+            app_dir = ""
+        fw_dir = os.path.join(app_dir, "fworks")
+        main_dll = os.path.join(fw_dir, "FWorksFunc.dll")
+        api_dll = os.path.join(fw_dir, "fworks.dll")
+        tlb = os.path.join(fw_dir, "FWorks.tlb")
+        missing = [path for path in (main_dll, api_dll, tlb) if not os.path.isfile(path)]
+        if missing:
+            raise SolidWorksError(
+                "FeatureWorks is not installed for this SOLIDWORKS (missing "
+                + ", ".join(os.path.basename(path) for path in missing)
+                + " in the fworks folder). Feature recognition needs SOLIDWORKS "
+                "Professional/Premium with FeatureWorks installed."
+            )
+        # Both DLLs are needed. FeatureWorks returns 0 when newly loaded and 2
+        # when already loaded; either is fine.
+        for path in (main_dll, api_dll):
+            try:
+                self._sw.LoadAddIn(path)
+            except pythoncom.com_error as exc:
+                raise SolidWorksError(f"SOLIDWORKS could not load FeatureWorks ({os.path.basename(path)}): {exc}") from exc
+        try:
+            probe = self._sw.GetAddInObject(self.FEATUREWORKS_PROGID)
+        except pythoncom.com_error as exc:
+            raise SolidWorksError(f"SOLIDWORKS could not provide FeatureWorks: {exc}") from exc
+        if probe is None:
+            raise SolidWorksError(
+                "FeatureWorks is installed but its API object is not available. "
+                "Check that FeatureWorks is enabled under Tools > Add-Ins and that "
+                "the SOLIDWORKS licence includes FeatureWorks, then try again."
+            )
+        # Bind the early-bound interface. The IDispatch-only path cannot call
+        # RecognizeFeatureInteractive on 2019 (late binding returns type mismatch).
+        try:
+            swc = comtypes.client.GetActiveObject("SldWorks.Application", dynamic=True)
+            raw = swc.GetAddInObject(self.FEATUREWORKS_PROGID)
+            if raw is None:
+                raise SolidWorksError("FeatureWorks did not return an API object for the running SOLIDWORKS.")
+            module = comtypes.client.GetModule(tlb)
+            return raw._comobj.QueryInterface(module.IFeatureWorksApp)
+        except SolidWorksError:
+            raise
+        except Exception as exc:  # COM error, missing generated module, etc.
+            raise SolidWorksError(f"Could not bind the FeatureWorks API: {exc}") from exc
+
+    def _featureworks_set_settings(self, fw, advanced_mask, performance_mask) -> dict:
+        """Apply optional settings. 2019's Boolean returns are unreliable, so a
+        False return is recorded as a warning but does not stop recognition."""
+        settings = {}
+        for label, mask, method in (
+            ("advanced", advanced_mask, "SetAdvancedOptions"),
+            ("performance", performance_mask, "SetPerformanceOptions"),
+        ):
+            if mask is None:
+                continue
+            ok = False
+            try:
+                ok = bool(getattr(fw, method)(int(mask)))
+                if not ok:
+                    # 2019 can report False on the first call while still
+                    # applying the setting; a second idempotent call confirms.
+                    ok = bool(getattr(fw, method)(int(mask)))
+            except Exception:
+                ok = False
+            settings[label] = {"mask": int(mask), "returned_true": ok}
+        return settings
+
+    def _featureworks_features_snapshot(self) -> list:
+        """Top-level history feature (name, type) pairs, without system folders."""
+        try:
+            return [(str(entry.get("name")), str(entry.get("type")))
+                    for entry in self.list_features().get("features", [])]
+        except Exception:
+            return []
+
+    def _featureworks_volume(self):
+        try:
+            value = self.get_mass_properties().get("mass_properties", {}).get("volume_mm3")
+            return None if value is None else round(float(value), 6)
+        except Exception:
+            return None
+
+    def _select_featureworks_bodies(self, model) -> list:
+        """Select the imported body features for automatic recognition."""
+        try:
+            model.ClearSelection2(True)
+            features = list(self._iter_features())
+        except pythoncom.com_error:
+            features = []
+        imported = [feat for feat in features if feat.GetTypeName2() in self._FEATUREWORKS_IMPORTED_TYPES]
+        if not imported:
+            if any(feat.GetTypeName2() in self._FEATUREWORKS_INTERCONNECT_TYPES for feat in features):
+                raise SolidWorksError(
+                    "This imported part still uses a 3D Interconnect (MBimport) feature, which "
+                    "FeatureWorks cannot recognise. Reopen the STEP/IGES file with open_part "
+                    "(it now imports with 3D Interconnect off), or switch 3D Interconnect off "
+                    "before importing."
+                )
+            raise SolidWorksError(
+                "No imported solid body to recognise. FeatureWorks works on an imported/dumb "
+                "body (a BaseBody feature), not on a parametric model built with add_box etc. "
+                "Open a STEP/IGES/Parasolid file with open_part, or export the part and open "
+                "the exported file first."
+            )
+        selected = []
+        for index, feat in enumerate(imported):
+            try:
+                ok = bool(feat.Select2(index > 0, 0))
+            except pythoncom.com_error:
+                ok = False
+            if ok:
+                selected.append((str(feat.Name), str(feat.GetTypeName2())))
+        if not selected:
+            raise SolidWorksError("Could not select the imported body feature(s) for FeatureWorks.")
+        return selected
+
+    def _featureworks_selection_count(self, model) -> int:
+        try:
+            selection = binding.wrap(model.SelectionManager, self._mod.ISelectionMgr)
+            return int(selection.GetSelectedObjectCount2(-1))
+        except Exception:
+            return 0
+
+    def _featureworks_select_faces(self, model, faces) -> list:
+        """Select faces by positional index from list_faces()."""
+        if not isinstance(faces, (list, tuple, set)):
+            faces = [faces]
+        raw_faces = self._body_faces(self._solid_body())
+        indices = []
+        for value in faces:
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise SolidWorksError("faces must be a list of integer face indices from list_faces.")
+            if value < 0 or value >= len(raw_faces):
+                raise SolidWorksError(
+                    f"No face index {value}: the current body has {len(raw_faces)} faces "
+                    f"(valid indices 0..{len(raw_faces) - 1}; see list_faces)."
+                )
+            if value not in indices:
+                indices.append(value)
+        if not indices:
+            raise SolidWorksError("Give at least one face index from list_faces for interactive recognition.")
+        model.ClearSelection2(True)
+        for index_position, face_index in enumerate(indices):
+            try:
+                ok = bool(binding.wrap(raw_faces[face_index], self._mod.IEntity).Select4(index_position > 0, None))
+            except pythoncom.com_error as exc:
+                raise SolidWorksError(f"Could not select face {face_index} for FeatureWorks: {exc}") from exc
+            if not ok:
+                raise SolidWorksError(f"Could not select face {face_index} for FeatureWorks.")
+        return indices
+
+    def _featureworks_outcome(self, mode: str, recognized: int, creation_mask: int,
+                              before_features: list, volume_before, *,
+                              created: bool, pending: bool, selected_bodies=None,
+                              feature_type: str | None = None, faces=None,
+                              settings: dict | None = None,
+                              recognition_options_mask: int | None = None,
+                              interactive_options_mask: int | None = None) -> dict:
+        """Build the result after FeatureWorks has changed the document.
+
+        This helper never raises: once recognition has started, an error while
+        reading the measurements must not make run_guarded try to roll back a
+        FeatureWorks intermediate state.
+        """
+        before_names = {name for name, _kind in before_features}
+        result = {
+            "ok": True,
+            "mode": mode,
+            "recognized": int(recognized),
+            "created": bool(created),
+            "pending": bool(pending),
+            "creation_options": featureworks.options_text(creation_mask, featureworks.CREATION_OPTIONS),
+            "creation_options_mask": int(creation_mask),
+        }
+        if feature_type is not None:
+            result["feature_type"] = feature_type
+        if faces is not None:
+            result["faces"] = faces
+        if selected_bodies is not None:
+            result["selected_bodies"] = selected_bodies
+        if settings:
+            result["settings"] = settings
+        if recognition_options_mask is not None:
+            result["recognition_options_mask"] = int(recognition_options_mask)
+            result["recognition_options"] = featureworks.options_text(
+                recognition_options_mask, featureworks.AUTOMATIC_OPTIONS)
+        if interactive_options_mask is not None:
+            result["interactive_options_mask"] = int(interactive_options_mask)
+            result["interactive_options"] = featureworks.options_text(
+                interactive_options_mask, featureworks.INTERACTIVE_OPTIONS)
+        try:
+            after_entries = self.list_features().get("features", [])
+            result["new_features"] = [
+                {"name": entry.get("name"), "type": entry.get("type")}
+                for entry in after_entries
+                if str(entry.get("name")) not in before_names
+            ]
+            result["feature_count"] = len(after_entries)
+        except Exception as exc:
+            result["feature_details_warning"] = f"Could not read the feature list after FeatureWorks: {exc}"
+        try:
+            result["dimension_count"] = int(self.list_dimensions().get("count", 0))
+        except Exception as exc:
+            result["dimension_details_warning"] = f"Could not read the dimension list after FeatureWorks: {exc}"
+        volume_after = self._featureworks_volume()
+        if volume_after is not None:
+            result["volume_before_mm3"] = volume_before
+            result["volume_after_mm3"] = volume_after
+            if volume_before is not None:
+                difference = volume_after - volume_before
+                result["volume_difference_mm3"] = round(difference, 6)
+                tolerance = max(0.05, 0.005 * abs(volume_before))
+                result["volume_preserved"] = abs(difference) <= tolerance
+        if pending:
+            result["next"] = "Call create_recognized_features to create the recognised features."
+        try:
+            model = self._require_model()
+            model.ClearSelection2(True)
+        except Exception:
+            pass
+        return result
+
+    @staticmethod
+    def _featureworks_not_created(mode, recognized, creation_mask, feature_type=None, faces=None) -> dict:
+        result = {
+            "ok": False,
+            "mode": mode,
+            "recognized": int(recognized),
+            "created": False,
+            "pending": True,
+            "creation_options_mask": int(creation_mask),
+            "error": (
+                f"FeatureWorks recognised {recognized} feature(s) but CreateFeatures returned False. "
+                "The part is left in FeatureWorks' intermediate state; reopen/reimport or restart "
+                "FeatureWorks before trying again."
+            ),
+        }
+        if feature_type is not None:
+            result["feature_type"] = feature_type
+        if faces is not None:
+            result["faces"] = faces
+        return result
+
+    def _featureworks_stage(self, before_features, volume_before, recognized, **meta):
+        """Remember the pre-recognition state for a later CreateFeatures call.
+
+        Once FeatureWorks starts recognition the imported body is consumed, so
+        its volume and feature list can no longer be captured when the user
+        later calls create_recognized_features. Multiple staged recognitions
+        accumulate their counts and keep the earliest snapshot.
+        """
+        prior = self._featureworks_pending
+        if prior:
+            before_features = prior.get("before_features", before_features)
+            volume_before = prior.get("volume_before", volume_before)
+            recognized = int(prior.get("recognized", 0)) + int(recognized)
+            if prior.get("feature_type") is not None and meta.get("feature_type") is None:
+                meta["feature_type"] = prior.get("feature_type")
+            if prior.get("faces") is not None and meta.get("faces") is None:
+                meta["faces"] = prior.get("faces")
+        self._featureworks_pending = {
+            "before_features": before_features,
+            "volume_before": volume_before,
+            "recognized": int(recognized),
+            **meta,
+        }
+        return self._featureworks_pending
+
+    def recognize_features(self, options=None, create: bool = True,
+                           creation_options=None, advanced_options=None,
+                           performance_options=None) -> dict:
+        """Recognise imported-body features automatically and create them.
+
+        The current document must be an imported part with a BaseBody-style
+        feature (open STEP/IGES/Parasolid with open_part first). options
+        selects feature groups: by default the six standard groups (extrudes,
+        volume, revolves, holes, fillets_chamfers, ribs); pass a name list,
+        ``"all"``, ``"sheet_metal"`` or a raw bit mask. With create=True (the
+        default) the recognised features are created immediately, leaving a
+        normal editable FeatureManager tree. create=False leaves the
+        intermediate state for create_recognized_features.
+
+        creation_options: ``add_constraints`` (1), ``allow_failed`` (2).
+        advanced_options: ``add_constraints`` (1), ``allow_failed`` (2),
+        ``wizard_holes`` (4). performance_options: ``skip_body_check`` (1),
+        ``skip_intrusion_check`` (2). Each may be names, a comma-separated
+        string or an integer bit mask.
+        """
+        model = self._require_model()
+        if int(model.GetType()) != SW_DOC_PART:
+            raise SolidWorksError("FeatureWorks recognises imported solid bodies in a part, not an assembly or drawing. Open an imported part first.")
+        automatic_mask = featureworks.parse_automatic_options(options)
+        creation_mask = featureworks.parse_creation_options(creation_options)
+        advanced_mask = featureworks.parse_advanced_options(advanced_options)
+        performance_mask = featureworks.parse_performance_options(performance_options)
+        _ = self._require_part()
+        selected_bodies = self._select_featureworks_bodies(model)
+        before_features = self._featureworks_features_snapshot()
+        volume_before = self._featureworks_volume()
+        fw = self._featureworks_app()
+        settings = self._featureworks_set_settings(fw, advanced_mask, performance_mask)
+        # The first call after FeatureWorks loads can answer 0 on 2019 even for
+        # a recognisable body. Retry once before declaring failure.
+        recognized = 0
+        started = False
+        try:
+            for _attempt in range(2):
+                recognized = int(fw.RecognizeFeatureAutomatic(int(automatic_mask)) or 0)
+                if recognized > 0:
+                    started = True
+                    break
+        except Exception as exc:
+            if started:
+                return {"ok": False, "mode": "automatic", "recognized": recognized,
+                        "created": False, "pending": True,
+                        "error": f"FeatureWorks raised after starting recognition: {exc}. The part may be in its intermediate state."}
+            raise SolidWorksError(
+                f"FeatureWorks could not run automatic recognition: {exc}. "
+                "Check that the part is an imported solid body and that FeatureWorks is licensed."
+            ) from exc
+        if not started:
+            raise SolidWorksError(
+                "FeatureWorks recognised no features automatically "
+                f"(options: {', '.join(featureworks.options_text(automatic_mask, featureworks.AUTOMATIC_OPTIONS))}). "
+                "Check that the active part is an imported/dumb solid body and try a different "
+                "feature group, e.g. options='all'; for a small local feature use "
+                "recognize_feature_interactive with its face."
+            )
+        if not create:
+            self._featureworks_stage(before_features, volume_before, recognized,
+                                     mode="automatic", selected_bodies=selected_bodies, settings=settings)
+            return self._featureworks_outcome(
+                "automatic", recognized, creation_mask, before_features, volume_before,
+                created=False, pending=True, selected_bodies=selected_bodies, settings=settings,
+                recognition_options_mask=automatic_mask)
+        try:
+            created = bool(fw.CreateFeatures(int(creation_mask)))
+        except Exception as exc:
+            return {"ok": False, "mode": "automatic", "recognized": recognized, "created": False,
+                    "pending": True, "error": f"CreateFeatures raised: {exc}. The part is in FeatureWorks' intermediate state."}
+        if not created:
+            return self._featureworks_not_created("automatic", recognized, creation_mask)
+        self._featureworks_pending = None
+        return self._featureworks_outcome(
+            "automatic", recognized, creation_mask, before_features, volume_before,
+            created=True, pending=False, selected_bodies=selected_bodies, settings=settings,
+            recognition_options_mask=automatic_mask)
+
+    def recognize_feature_interactive(self, feature_type: str, faces=None, options=None,
+                                      create: bool = True, creation_options=None,
+                                      advanced_options=None, performance_options=None) -> dict:
+        """Recognise one feature of an imported body from selected face(s).
+
+        feature_type is a FeatureWorks feature identifier or friendly alias:
+        Boss (extrude), Cut (extrude cut), Revolution, RevCut, Fillet, Chamfer,
+        HoleWzd (holes), VarFillet, Draft, Shell, Sweep, SweepCut, Blend,
+        Thicken, etc. Verified live on 2019 SP5: Boss, Fillet, Chamfer and
+        HoleWzd. faces is a list of indices from list_faces() (one face for a
+        fillet/chamfer, the complete set for a hole/extrude); when omitted the
+        current SolidWorks selection is used (e.g. selected by a person).
+        options: 'chain' (1), 'normal_to_sketch' (2); default 0.
+        create=True creates the recognised feature immediately; create=False
+        stages it for create_recognized_features.
+        """
+        model = self._require_model()
+        if int(model.GetType()) != SW_DOC_PART:
+            raise SolidWorksError("FeatureWorks interactive recognition works in a part, not an assembly or drawing.")
+        token = featureworks.resolve_feature_type(feature_type)
+        interactive_mask = featureworks.parse_interactive_options(options)
+        creation_mask = featureworks.parse_creation_options(creation_options)
+        advanced_mask = featureworks.parse_advanced_options(advanced_options)
+        performance_mask = featureworks.parse_performance_options(performance_options)
+        _ = self._require_part()
+        if faces is not None:
+            selected_faces = self._featureworks_select_faces(model, faces)
+        else:
+            selected_faces = None
+            if self._featureworks_selection_count(model) <= 0:
+                raise SolidWorksError(
+                    "Interactive FeatureWorks recognition needs faces selected. Pass faces=[...] "
+                    "with indices from list_faces, or select faces in SolidWorks first."
+                )
+        before_features = self._featureworks_features_snapshot()
+        volume_before = self._featureworks_volume()
+        fw = self._featureworks_app()
+        settings = self._featureworks_set_settings(fw, advanced_mask, performance_mask)
+        recognized = False
+        try:
+            for _attempt in range(2):
+                recognized = bool(fw.RecognizeFeatureInteractive(token, int(interactive_mask)))
+                if recognized:
+                    break
+        except Exception as exc:
+            if recognized:
+                return {"ok": False, "mode": "interactive", "feature_type": token, "faces": selected_faces,
+                        "created": False, "pending": True,
+                        "error": f"FeatureWorks raised after starting interactive recognition: {exc}."}
+            raise SolidWorksError(
+                f"FeatureWorks could not recognise feature type '{token}': {exc}. "
+                "Check the feature type name (e.g. Boss, Cut, Fillet, Chamfer, HoleWzd) "
+                "and that the selected face(s) belong to an imported body."
+            ) from exc
+        if not recognized:
+            selected_note = f"faces {selected_faces}" if selected_faces is not None else "the current selection"
+            raise SolidWorksError(
+                f"FeatureWorks did not recognise '{token}' from {selected_note}. "
+                "Check the selected face(s) against the interactive recognition table "
+                "(e.g. one face for Fillet/Chamfer, a hole's cylindrical face for HoleWzd, "
+                "a planar sketch face for Boss) or try recognize_features for automatic recognition."
+            )
+        if not create:
+            self._featureworks_stage(before_features, volume_before, 1, mode="interactive",
+                                     feature_type=token, faces=selected_faces, settings=settings)
+            return self._featureworks_outcome(
+                "interactive", 1, creation_mask, before_features, volume_before,
+                created=False, pending=True, feature_type=token, faces=selected_faces,
+                settings=settings, interactive_options_mask=interactive_mask)
+        try:
+            created = bool(fw.CreateFeatures(int(creation_mask)))
+        except Exception as exc:
+            return {"ok": False, "mode": "interactive", "feature_type": token, "faces": selected_faces,
+                    "recognized": 1, "created": False, "pending": True,
+                    "error": f"CreateFeatures raised: {exc}. The part is in FeatureWorks' intermediate state."}
+        if not created:
+            return self._featureworks_not_created("interactive", 1, creation_mask, token, selected_faces)
+        self._featureworks_pending = None
+        return self._featureworks_outcome(
+            "interactive", 1, creation_mask, before_features, volume_before,
+            created=True, pending=False, feature_type=token, faces=selected_faces,
+            settings=settings, interactive_options_mask=interactive_mask)
+
+    def create_recognized_features(self, creation_options=None) -> dict:
+        """Create features already recognised by FeatureWorks in an earlier
+        staged call (recognize_features(..., create=False) or
+        recognize_feature_interactive(..., create=False)).
+
+        creation_options: ``add_constraints`` (1), ``allow_failed`` (2).
+        """
+        model = self._require_model()
+        if int(model.GetType()) != SW_DOC_PART:
+            raise SolidWorksError("FeatureWorks features can only be created in a part.")
+        _ = self._require_part()
+        creation_mask = featureworks.parse_creation_options(creation_options)
+        pending = self._featureworks_pending
+        if pending:
+            before_features = pending.get("before_features") or []
+            volume_before = pending.get("volume_before")
+            recognized = int(pending.get("recognized", 0))
+        else:
+            before_features = self._featureworks_features_snapshot()
+            volume_before = self._featureworks_volume()
+            recognized = 0
+        fw = self._featureworks_app()
+        try:
+            created = bool(fw.CreateFeatures(int(creation_mask)))
+        except Exception as exc:
+            return {"ok": False, "mode": "create_recognized", "created": False, "pending": True,
+                    "error": f"CreateFeatures raised: {exc}. The part remains in FeatureWorks' intermediate state."}
+        if not created:
+            return {
+                "ok": False, "mode": "create_recognized", "created": False, "pending": True,
+                "error": (
+                    "FeatureWorks did not create any features (CreateFeatures returned False). "
+                    "There may be no pending recognised features, or the intermediate state was "
+                    "lost; reopen the part and recognise again."
+                ),
+            }
+        self._featureworks_pending = None
+        if pending:
+            return self._featureworks_outcome(
+                "create_recognized", recognized, creation_mask, before_features, volume_before,
+                created=True, pending=False,
+                feature_type=pending.get("feature_type"), faces=pending.get("faces"),
+                selected_bodies=pending.get("selected_bodies"), settings=pending.get("settings"))
+        return self._featureworks_outcome(
+            "create_recognized", 0, creation_mask, before_features, volume_before,
+            created=True, pending=False)

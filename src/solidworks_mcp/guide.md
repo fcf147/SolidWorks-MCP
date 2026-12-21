@@ -325,6 +325,38 @@ stray drag in SolidWorks can change the part.
   property. Types are `text`, `number`, `double`, `yesno` and `date`.
   `list_custom_properties` reads them back with the value and its resolved
   value; `delete_custom_property` removes one.
+- **Feature recognition on an imported body (FeatureWorks)**:
+  1. `open_part("supplier.step")` (or `.igs` / `.x_t` / `.x_b`) imports a dumb
+     solid body. `list_features` should show one `BaseBody` feature. FeatureWorks
+     needs SOLIDWORKS Professional/Premium with FeatureWorks installed/licensed;
+     the server loads its DLLs lazily.
+  2. Automatic: `recognize_features()` recognises the six standard groups
+     (extrudes, volume, revolves, holes, fillets_chamfers, ribs) and creates
+     them in one call. Narrow or widen with
+     `options=["holes", "revolves"]`, `options="all"` or `options="sheet_metal"`.
+     The result lists `new_features`, `dimension_count` and before/after volume
+     with `volume_preserved`; check `volume_preserved` and then use
+     `list_features` / `set_dimension` on the rebuilt history.
+  3. One feature that automatic recognition missed or interpreted differently:
+     inspect with `list_faces()` (a fillet/chamfer face is `type="curved"` with
+     a `cylinder` radius; a hole's wall is a cylindrical face; an extrude uses
+     its planar sketch face), then call
+     `recognize_feature_interactive("Fillet", [face_index])` (or `"Chamfer"`,
+     `"HoleWzd"` on a hole wall, `"Boss"` on a planar face). `options=["chain"]`
+     follows tangent chains; `options=["normal_to_sketch"]` uses that direction.
+     Verified on 2019 SP5: `Fillet`, `Chamfer`, `HoleWzd`, `Boss`.
+  4. To inspect the intermediate stage, pass `create=False` to either
+     recognition tool, then call `create_recognized_features()` (optionally
+     `creation_options=["add_constraints", "allow_failed"]`). Prefer the default
+     `create=True`: if FeatureWorks is left in its intermediate state (a tool
+     interrupted, or the body closed), reopen/reimport the part or restart
+     SOLIDWORKS before retrying.
+  5. `options` for recognition can also include `advanced_options=["wizard_holes"]`
+     to recognise holes as Hole Wizard holes, `advanced_options=["add_constraints"]`
+     or `["allow_failed"]`; performance switches are
+     `performance_options=["skip_body_check"]` / `["skip_intrusion_check"]`.
+     These masks are documented by FeatureWorks but the 2019 setters'
+     Boolean return is unreliable; the result reports `settings`.
 
 ## 5. 3D printing
 
@@ -388,6 +420,13 @@ a proven battery socket:
   under Tools > Options > System Options > File Locations > Thread Profiles.
   Without it the tool refuses with a message naming the missing library, and
   the selftest reports that check as SKIP rather than failing the installation.
+- FeatureWorks requires the optional FeatureWorks installation/license. The
+  COM API supports automatic/interactive recognition and feature creation, but
+  not FeatureWorks UI operations such as combining/re-recognizing features,
+  pattern recognition, Local Recognition, Recognize Similar or sheet-metal
+  fixed-face clues. Neutral imports now always use 3D Interconnect off so STEP
+  and IGES arrive as `BaseBody` for FeatureWorks and can be edited; this is not
+  an associative 3D Interconnect import.
 - SolidWorks' memory grows over long sessions. If it warns about low memory,
   save your work and restart SolidWorks. Never restart it during a run: the COM
   connection breaks and every later call fails.

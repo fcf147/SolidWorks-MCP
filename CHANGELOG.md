@@ -3,6 +3,60 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.22.0+sw2019.3] — 2026-12-21
+
+FeatureWorks (feature recognition) integration on SOLIDWORKS 2019.
+
+### Added
+- FeatureWorks COM API integration (`IFeatureWorksApp`, `FWorks.tlb` v27):
+  - `recognize_features(options, create, creation_options, advanced_options,
+    performance_options)` — automatic recognition and immediate creation by
+    default; option groups for extrudes, volume, revolves, holes,
+    fillets_chamfers, ribs, base_flange, sketched_bend, auto_edge_flange and
+    auto_hem_flange, with `all`, `sheet_metal` and raw masks; staged mode for
+    `create_recognized_features`.
+  - `recognize_feature_interactive(feature_type, faces, options, create, ...)` —
+    face-driven feature recognition for `Boss`, `Cut`, `Revolution`, `RevCut`,
+    `Fillet`, `Chamfer`, `HoleWzd`, `VarFillet`, `Draft`, `Shell`, `Sweep`,
+    `SweepCut`, `Blend`, `Thicken` and aliases; `chain` / `normal_to_sketch`
+    options.
+  - `create_recognized_features(creation_options)` — finish a staged
+    recognition.
+  - Pure-Python option/name mapping in `featureworks.py`; `comtypes` is now a
+    Windows dependency for the early-bound FeatureWorks interface.
+- MCP server now exposes **98 tools** (was 95).
+
+### Fixed / Changed
+- Neutral imports now always run with **3D Interconnect off** during
+  `LoadFile4`, restoring the user's setting afterwards. On 2019 a STEP/IGES
+  part imported with it on was an `MBimport` feature that FeatureWorks could
+  not recognise; it now arrives as an ordinary `BaseBody` like `.x_t` and
+  assemblies already did.
+- FeatureWorks 2019 quirks handled: first recognition call after loading may
+  return 0/False on a valid body (retried); `RecognizeFeatureInteractive`
+  fails through late-bound IDispatch with type mismatch, so the integration
+  uses early-bound `comtypes`; staged recognition saves the pre-recognition
+  volume/feature snapshot so `create_recognized_features` can verify
+  preservation.
+- `_wake_all()` no longer touches COM model objects that were closed during a
+  call (title check), avoiding `RPC_E_SERVERFAULT` (0x80010105) faulthandler
+  noise during cleanup.
+- `scripts/check_sw2019_api.py` now loads both `sldworks.tlb` and
+  `fworks/FWorks.tlb` and ignores comtypes/pywin32 helper calls; result on 2019
+  SP5: 210 methods called, 0 missing, 0 bad arity.
+
+### Verified on SOLIDWORKS 2019 SP5 (Chinese UI)
+- `tests/test_featureworks_options.py`: **7 passed** (pure unit).
+- `tests/test_featureworks.py`: **3 passed** — automatic recognition on STEP
+  (volume preserved, Extrusion created), interactive `Fillet` from a
+  cylindrical face (volume preserved), and staged automatic recognition +
+  `create_recognized_features` (volume preserved).
+- Interactive probes also verified `Chamfer`, `HoleWzd` and `Boss` live on
+  2019 SP5; `RecognizeFeatureAutomatic` and the interactive calls worked
+  through `run_guarded`/`_quiet_ui`.
+- `tests/test_import.py`: **6 passed** after the 3D Interconnect change.
+- Fast unit suite after integration: **437 passed** (374 deselected).
+
 ## [0.22.0+sw2019.2] — 2026-12-18
 
 SOLIDWORKS 2019 full-suite adaptation, popup fix and new configuration/metadata
@@ -36,6 +90,14 @@ tools.
   gone") instead of 48. Fixes broken-mate reporting and `check_motion` refusal.
 - `_coarse_thread_size()` now reports a missing Thread Profiles library
   consistently instead of claiming the library "has no M3 size".
+- Parasolid/STEP/IGES imports leave the document usable on 2019:
+  `_import_document()` makes the hidden document returned by `LoadFile4`
+  visible (and therefore active), fixing "InsertSketch gave no active sketch"
+  when building on an imported `.x_t` body. `_wake_all()` cleanup is now
+  best-effort for closed/hidden document objects.
+- `make_drawing()` retries `InsertModelAnnotations3` (with rebuild/redraw) when
+  2019 returns an empty annotation set while the new views settle, instead of
+  returning a drawing with 0 dimensions.
 - Selftest treats a missing optional Thread Profiles library as SKIP rather
   than FAIL and exits 0; missing data is reported explicitly.
 - Tests are locale- and version-robust on Chinese 2019: mate names come from
@@ -47,9 +109,14 @@ tools.
 ### Changed
 - `scripts/check_sw2019_api.py` understands `[out]` parameters, so generated
   wrapper calls (`Get4`, `GetObjectByPersistReference3`) pass arity checking.
-- Live validation on SOLIDWORKS 2019 SP5 (Chinese UI): full 366-test
-  integration suite passes; thread-library-dependent tests SKIP when Thread
-  Profiles is not installed. Selftest: 14 of 14 checks passed, 1 skipped.
+- Live validation on SOLIDWORKS 2019 SP5 (Chinese UI): two complete runs of the
+  371-test integration suite gave 365 passed, 5 skipped, 1 failed each; the
+  failure was a different 2019 issue each time (hidden `.x_t` import, then
+  empty drawing annotation import) and both were fixed and their suites re-ran
+  green (import 6/6, drawing 5/5 twice). A third full run was stopped at the
+  user's request; expected 366 passed, 5 skipped. Thread-library-dependent
+  tests SKIP when Thread Profiles is not installed. Selftest: 14 of 14 checks
+  passed, 1 skipped.
 
 ## [0.22.0+sw2019.1] — 2026-12-18
 
