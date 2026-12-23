@@ -360,6 +360,7 @@ FeatureWorks 工具只对**导入的无历史实体（BaseBody）**做特征识�
 - 解析 3D Interconnect 关闭后，导入零件不会保留与原始 STEP 的关联更新能力。
 - FeatureWorks 的 COM API 不支持界面中的合并/重新识别、阵列识别、局部识别、Recognize Similar、钣金固定面线索等操作。
 - 2019 首次加载 FeatureWorks 后，第一次识别可能返回 0/False；工具内部会重试一次，这是已处理的正常预热行为。
+- **批量实战经验**：105 个零件的 FeatureWorks 自动识别实录、超时/重启/体积校验与回滚策略、分组识别取舍，见 [Docs/MCP使用经验-FeatureWorks批量识别-2019SP5.md](Docs/MCP使用经验-FeatureWorks批量识别-2019SP5.md)。
 
 ---
 
