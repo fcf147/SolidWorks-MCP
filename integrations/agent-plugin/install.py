@@ -667,8 +667,14 @@ def install_command(args: argparse.Namespace, home: Path, project: Path, clients
             else:
                 raise InstallError(f"Unknown client: {client}")
         except InstallError as exc:
-            print(f"ERROR [{client}]: {exc}", file=sys.stderr)
-            errors += 1
+            if getattr(args, "command", "") == "upgrade" and isinstance(exc, ConflictError):
+                # An existing entry owned by another setup (for example WorkBuddy
+                # pointing at an older checkout) must not turn a successful DSH
+                # upgrade into a reported failure. Leave that client untouched.
+                print(f"WARNING [{client}]: {exc}; existing entry left unchanged", file=sys.stderr)
+            else:
+                print(f"ERROR [{client}]: {exc}", file=sys.stderr)
+                errors += 1
     if args.with_skills and not args.dry_run:
         for client in clients:
             try:
