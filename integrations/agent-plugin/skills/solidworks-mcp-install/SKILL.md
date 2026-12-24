@@ -37,13 +37,17 @@ can be run from a terminal or an agent on any machine that has the repository.
    built wheel instead of an editable install. `--no-install --python <path>`
    reuses an existing environment. Do not use the upstream PyPI package: it
    does not contain the SOLIDWORKS 2019/FeatureWorks changes.
-4. **DSH:** the installer writes a configuration-only MCP bundle to
+4. **DSH:** the installer writes a full MCP + UI bundle to
    `<install-dir>\dsh-solidworks-mcp` (by default
    `%LOCALAPPDATA%\solidworks-mcp\dsh-solidworks-mcp`). Install that directory
    from DSH **Plugins → Add plugin**, or—when the `plugin_manager` tool is
    available—call `action: install_bundle` with that absolute directory as
-   `target`. Do not hand-edit a DSH profile's `package.json` or
-   `cordis.patch.yml`.
+   `target`. The bundle registers a `@deepseek-ai/dsh-mcp-manager/server` row
+   named `mcp-server-solidworks` (so `solidworks` appears in
+   **Plugins → Connectors → Custom MCP servers**), keeps the Connectors tab
+   enabled, and provides `/solidworks` slash commands plus an update/check
+   panel on the plugin's own detail page. Do not hand-edit a DSH profile's
+   `package.json` or `cordis.patch.yml`.
 5. **WorkBuddy / CodeBuddy / OpenCode:** the installer writes the MCP entry
    into their config (with a timestamped backup). Restart the client or open a
    new session. For WorkBuddy/CodeBuddy/OpenCode skills, `--with-skills` also
@@ -66,6 +70,13 @@ can be run from a terminal or an agent on any machine that has the repository.
    the user explicitly confirms (`--force`); show the reported target and the
    installer output. Use `unregister` to remove the entry again; it leaves the
    runtime and other servers in place unless `--remove-runtime` is given.
+8. **Updates:** `install.py check-update --json` compares the local plugin and
+   MCP versions with `https://atomgit.com/summerwindow741/SolidWorks-MCP`
+   (`main`). `install.py upgrade --client auto` downloads changed files from
+   the AtomGit API into `%LOCALAPPDATA%\solidworks-mcp\source`, reinstalls the
+   isolated MCP venv, and regenerates the DSH bundle; in DSH you can also run
+   `/solidworks check` and `/solidworks upgrade`, or use the buttons on the
+   plugin page. The installer never overwrites your original checkout.
 
 ## Rules
 
