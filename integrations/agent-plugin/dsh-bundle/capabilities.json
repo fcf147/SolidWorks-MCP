@@ -1,6 +1,6 @@
 {
   "serverName": "solidworks",
-  "toolCount": 108,
+  "toolCount": 109,
   "categories": [
     {
       "id": "connection",
@@ -587,6 +587,11 @@
           "name": "add_mate",
           "description_zh": "在两组件面之间添加配合",
           "description_en": "Mate a face of one component to a face of another."
+        },
+        {
+          "name": "apply_mate_candidates",
+          "description_zh": "按查询候选 ID 精确提交配合；直接复用持久面引用，默认位姿保护与原子回滚",
+          "description_en": "Apply reviewed query_mate_candidates candidates by candidate_id with exact persistent faces, pose protection and atomic rollback"
         }
       ]
     },
