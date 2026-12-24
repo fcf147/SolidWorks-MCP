@@ -9,6 +9,7 @@ language-independent plane walk, forced-SI mass properties) are the ones proven
 green by scripts/m1_block.py and scripts/m2_parametric.py.
 """
 
+import base64
 import contextlib
 import difflib
 import functools
@@ -6891,8 +6892,9 @@ class SolidWorksSession(AssemblyToolsMixin, MatePlannerMixin):
     def _component_face(self, comp, selector: str):
         """Face '+x' / '-z:inner' of a component, face '#5' by its
         list_faces(component=...) index, face '@x,y,z' through that point, or
-        'pid:<base64>' from a persistent face reference; returns (IFace2, the
-        part it is on).
+        'pid:<base64>' from a persistent face reference, or 'swref:<token>'
+        from a short session reference registered by query_mate_candidates;
+        returns (IFace2, the part it is on).
 
         The direction is read in the COMPONENT's own coordinate system (verified:
         a component's faces keep part coordinates however the component is
@@ -6902,19 +6904,37 @@ class SolidWorksSession(AssemblyToolsMixin, MatePlannerMixin):
         hole for a concentric mate; so does a point on it, in the same coordinates.
         """
         sel = str(selector).strip()
-        if sel.startswith("pid:"):
-            import base64
-            ext = binding.wrap(self._model.Extension, self._mod.IModelDocExtension)
+        if sel.startswith("swref:"):
+            token = sel[6:].strip()
+            registry = getattr(self, "_face_ref_registry", None) or {}
+            entry = registry.get("by_token", {}).get(token)
+            if not entry:
+                raise SolidWorksError(
+                    f"Unknown or expired short face reference '{sel}'. "
+                    "Run query_mate_candidates again in the current MCP session."
+                )
+            if entry.get("component") != comp.Name2:
+                raise SolidWorksError(
+                    f"Short face reference '{sel}' belongs to component "
+                    f"'{entry.get('component')}', not '{comp.Name2}'."
+                )
+            if entry.get("document") != self._model.GetTitle():
+                raise SolidWorksError(
+                    f"Short face reference '{sel}' was registered for document "
+                    f"'{entry.get('document')}', not the active '{self._model.GetTitle()}'. "
+                    "Run query_mate_candidates again in the active document."
+                )
             try:
-                ref = self._persist_object(ext, base64.b64decode(sel[4:]))
+                raw = base64.b64decode(entry["persistent_id"])
+            except Exception as exc:  # noqa: BLE001
+                raise SolidWorksError(f"Invalid short face reference '{sel}': {exc}") from None
+            return self._face_from_persistent(comp, raw, sel)
+        if sel.startswith("pid:"):
+            try:
+                raw = base64.b64decode(sel[4:])
             except Exception as exc:  # noqa: BLE001
                 raise SolidWorksError(f"Invalid persistent face reference for '{comp.Name2}': {exc}") from None
-            face = binding.wrap(ref, self._mod.IFace2)
-            if face is None:
-                raise SolidWorksError(f"Persistent face reference for '{comp.Name2}' is no longer a face.")
-            entity = binding.wrap(ref, self._mod.IEntity)
-            owner = binding.wrap(entity.GetComponent(), self._mod.IComponent2) if entity is not None else None
-            return face, (owner if owner is not None else comp)
+            return self._face_from_persistent(comp, raw, sel)
         faces = self._component_faces(comp)
         if str(selector).strip().startswith("@"):
             return self._component_face_at(comp, faces, self._point_selector(selector))
@@ -6942,6 +6962,61 @@ class SolidWorksSession(AssemblyToolsMixin, MatePlannerMixin):
             )
         face, _, part = (max if side == "outer" else min)(facing, key=lambda found: found[1])
         return face, part
+
+    def _face_from_persistent(self, comp, raw_reference: bytes, display_selector: str):
+        """Resolve persistent-reference bytes to (IFace2, owning part component)."""
+        ext = binding.wrap(self._model.Extension, self._mod.IModelDocExtension)
+        try:
+            ref = self._persist_object(ext, raw_reference)
+        except Exception as exc:  # noqa: BLE001
+            raise SolidWorksError(f"Invalid persistent face reference for '{comp.Name2}': {exc}") from None
+        face = binding.wrap(ref, self._mod.IFace2)
+        if face is None:
+            raise SolidWorksError(f"Persistent face reference for '{comp.Name2}' is no longer a face.")
+        entity = binding.wrap(ref, self._mod.IEntity)
+        owner = binding.wrap(entity.GetComponent(), self._mod.IComponent2) if entity is not None else None
+        return face, (owner if owner is not None else comp)
+
+    def _register_short_face_ref(self, comp, part, face) -> tuple[str, str]:
+        """Register a face's persistent reference and return (swref selector, base64 id).
+
+        The resolver ``_component_face`` maps the short token back to SolidWorks'
+        own persistent face reference. The registry is scoped to this MCP
+        session and the active document so candidate handles stay short while
+        still selecting the exact face rather than a re-sorted index.
+        """
+        ext = binding.wrap(self._model.Extension, self._mod.IModelDocExtension)
+        raw = bytes(ext.GetPersistReference3(face))
+        persistent_b64 = base64.b64encode(raw).decode("ascii")
+        registry = getattr(self, "_face_ref_registry", None)
+        if registry is None:
+            registry = self._face_ref_registry = {"next": 0, "by_token": {}, "by_persistent": {}}
+        existing = registry["by_persistent"].get(persistent_b64)
+        if existing:
+            return f"swref:{existing}", persistent_b64
+        registry["next"] += 1
+        token = f"f{registry['next']}"
+        registry["by_persistent"][persistent_b64] = token
+        registry["by_token"][token] = {
+            "component": comp.Name2,
+            "part": part.Name2,
+            "document": self._model.GetTitle(),
+            "persistent_id": persistent_b64,
+        }
+        return f"swref:{token}", persistent_b64
+
+    def _component_face_index(self, comp, part, face) -> int:
+        """The canonical list_faces(component=...) index for one face.
+
+        Used only when SolidWorks cannot provide a persistent reference. The
+        canonical list is sorted by (part name, face_order); never return the
+        raw per-body enumeration index, which differs from that list.
+        """
+        target = (part.Name2, *self._face_order(face))
+        for index, (candidate, found_part) in enumerate(self._component_faces(comp)):
+            if (found_part.Name2, *self._face_order(candidate)) == target:
+                return index
+        raise SolidWorksError("Could not map the face onto the canonical list_faces index.")
 
     @staticmethod
     def _point_selector(selector) -> list:
