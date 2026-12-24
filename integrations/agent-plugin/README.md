@@ -2,10 +2,20 @@
 
 这个目录提供一个面向 Agent 的安装插件：**一个安装器 + 一个可复用的 Agent Skill + 一个 DSH 原生 MCP Bundle**，用来把本仓库的 **SOLIDWORKS 2019 适配版 MCP** 装好并注册到 DSH、WorkBuddy/CodeBuddy、OpenCode、Claude Desktop、Cursor 等客户端。
 
-> 它不是另一个 MCP Server，也不会把 MCP 代码发布到 PyPI。它只做两件事：
+> 它不是另一个 MCP Server，也不会把 MCP 代码发布到 PyPI。它做三件事：
 >
 > 1. 在本机创建一个隔离的 Python 运行环境并安装本仓库的 MCP；
-> 2. 把“运行这个 MCP 的绝对命令”写入各客户端配置，或生成 DSH 可直接安装的配置型 Bundle。
+> 2. 把“运行这个 MCP 的绝对命令”写入各客户端配置，或生成 DSH 可直接安装的 MCP + UI Bundle；
+> 3. 检查 AtomGit 上游更新并一键升级插件与 MCP 服务。
+>
+> **DSH 插件新能力**（`dsh-bundle/`）：
+>
+> - 以 `@deepseek-ai/dsh-mcp-manager/server` 托管服务器行注册 `solidworks`，自动出现在 **插件 → 连接器 → 自定义 MCP 服务器**（`@deepseek-ai/dsh-client-ui-connectors`）页面，并保持连接器页签开启；
+> - 对话中提供 `/solidworks [需求]` 提醒会话加载并调用 MCP 工具，以及 `/solidworks status`、`/solidworks check`、`/solidworks upgrade` 子命令；
+> - 插件自己的详情页含 108 个 MCP 工具的分类能力总览（`docs/DETAIL.zh.md` / `DETAIL.md`）和可交互的能力检索、更新检查、一键升级面板；
+> - 一键升级从 `https://atomgit.com/summerwindow741/SolidWorks-MCP` 拉取源码到 `%LOCALAPPDATA%\solidworks-mcp\source`，重装隔离 venv 中的 MCP 并重新生成 DSH Bundle，随后重启 MCP 连接；不会覆盖原仓库检出中的本地改动。
+>
+> 为保证连接器页签可见，Bundle 的 patch 会对 `@deepseek-ai/dsh-client-ui-connectors` 写入 `disabled: false`；若需关闭该页签，请先停用本 Bundle 再在插件列表中关闭 Connectors。
 
 ## 1. 前置条件
 
@@ -66,6 +76,7 @@ python integrations\agent-plugin\install.py install --client auto --with-skills
 | 客户端 | 目标 | 写入内容 |
 |---|---|---|
 | **DSH** | `%LOCALAPPDATA%\solidworks-mcp\dsh-solidworks-mcp` | 生成一个配置型 Bundle：`package.json`、`cordis.patch.yml`、`locale\en.json`、`locale\zh.json`、`README.md`、`icon.svg`，通过 `@deepseek-ai/dsh-mcp-client` 连接 `solidworks`（stdio，`toolLoading: on-demand`） |
+| **DSH 更新检查 / 升级** | `install.py check-update` / `install.py upgrade` | 对比 AtomGit 仓库的插件与 MCP 版本；一键下载变更文件到托管源码目录，重装修复隔离 venv 并重新生成 DSH Bundle |
 | **WorkBuddy** | `%USERPROFILE%\.workbuddy\mcp.json`；项目级 `<project>\.workbuddy\mcp.json` | `mcpServers.solidworks`（`command`、`args`、`env`） |
 | **CodeBuddy** | 已有配置优先（`%USERPROFILE%\.codebuddy\.mcp.json` → `%USERPROFILE%\.codebuddy\mcp.json` → `%USERPROFILE%\.codebuddy.json`），否则创建 `%USERPROFILE%\.codebuddy\.mcp.json`；项目级 `<project>\.mcp.json` | `mcpServers.solidworks`（含 `"type": "stdio"`） |
 | **OpenCode V2** | 已有 `opencode.jsonc`/`opencode.json`（全局 `%USERPROFILE%\.config\opencode\` 或项目目录）；都无则创建全局 `opencode.jsonc` | `mcp.servers.solidworks`，`"type": "local"`、`"command": ["<python>", "-m", "solidworks_mcp.server"]`、`"environment"`、`"protocol": "legacy"` |
@@ -83,7 +94,7 @@ python integrations\agent-plugin\install.py install --client auto --with-skills
 1. **界面加载**：打开 **Plugins → Add plugin**，选择该绝对目录（本机目录安装）。
 2. **Agent 加载**（DSH 会话中有 `plugin_manager` 工具时）：调用 `install_bundle`，把生成目录的绝对路径作为 `target`。
 
-加载后，新会话里会看到 `solidworks` MCP 的工具命名空间：
+加载后，`@deepseek-ai/dsh-client-ui-connectors` 的 **插件 → 连接器 → 自定义 MCP 服务器** 中会出现 `solidworks`（由 `mcp-server-solidworks` 托管服务器行注册），新会话里会看到 `solidworks` MCP 的工具命名空间：
 
 ```text
 mcp__solidworks__load_tools     # 先按需加载需要的工具
@@ -91,7 +102,9 @@ mcp__solidworks__get_status     # 检查与 SOLIDWORKS 的连接
 mcp__solidworks__add_box        # 例：建模工具（加载后可用）
 ```
 
-Bundle 使用 `toolLoading: on-demand`，因为 SolidWorks MCP 有 98 个工具，直接全量注入会占用大量上下文。启用 Bundle 只是增加 MCP 连接；不会自动启动 SOLIDWORKS，也不会修改 FeatureWorks 许可。
+对话中可输入 `/solidworks <需求>` 提醒会话调用上述 MCP 能力；`/solidworks status`、`/solidworks check`、`/solidworks upgrade` 分别用于查看状态、检查更新和一键升级。插件详情页同时提供 108 个工具的分类能力清单与更新/升级按钮。
+
+Bundle 使用 `toolLoading: on-demand`，因为 SolidWorks MCP 有 108 个工具，直接全量注入会占用大量上下文。启用 Bundle 不会自动启动 SOLIDWORKS，也不会修改 FeatureWorks 许可。
 
 ## 5. WorkBuddy / CodeBuddy / OpenCode 使用说明
 
@@ -122,6 +135,12 @@ Bundle 使用 `toolLoading: on-demand`，因为 SolidWorks MCP 有 98 个工具�
 # 再次运行即可：运行时保持/更新，配置相同则 up to date
 python integrations\agent-plugin\install.py install --client auto
 
+# 检查插件与 MCP 是否有更新（对比 AtomGit 仓库 main 分支）
+python integrations\agent-plugin\install.py check-update --json
+
+# 一键升级：下载上游变更到托管源码目录，重装 MCP 服务并重新生成 DSH Bundle
+python integrations\agent-plugin\install.py upgrade --client auto
+
 # 如果同名 solidworks 条目已存在但命令不同，安装器默认拒绝覆盖；确认后加 --force（会先备份）
 python integrations\agent-plugin\install.py install --client auto --force
 
@@ -138,11 +157,13 @@ python integrations\agent-plugin\install.py status
 ## 8. 已验证范围与限制（如实说明）
 
 - 安装器的配置合并、DSH Bundle 生成、幂等/冲突/卸载逻辑由自动化单元测试覆盖（不需要 SOLIDWORKS，也不修改真实用户配置）。
-- 生成的 DSH Bundle 遵循 DSH 2019 风格文档中的配置型 MCP Bundle 格式（`@deepseek-ai/dsh-mcp-client`，stdio，`serverName: solidworks`），并带有中英文标题/描述和图标；**未在本次任务中实际加载进 DSH profile**（以免擅自改动你的 DSH 配置和会话工具列表）。如果你希望我现在就在当前 DSH profile 中安装并验证，告诉我即可。
+- 生成的 DSH Bundle 已在本机 DSH profile 中加载并验证：`include:mcp-server-solidworks`（`@deepseek-ai/dsh-mcp-manager/server`）与 `include:solidworks-plugin` 均为 `active`，`mcp__solidworks__get_status` 返回 `connected: true`、`server_version: 0.22.0+sw2019.3`，插件页 `plugins.bundle.config` 槽位出现 `@local/solidworks-mcp-2019`，`/solidworks` 系列命令与更新检查 RPC 已在模拟上下文中逐项执行。
+- 浏览器端真实渲染（连接器页签、插件详情页的按钮与能力清单）受当前会话未登录 Web GUI 的限制，未做截图级视觉核验；可通过 `cordis_inspect` 的实时槽位与服务端激活状态确认注册无误。
 - WorkBuddy 的 `%USERPROFILE%\.workbuddy\mcp.json`、`mcpServers` 格式与 Windows 路径来自官方/第三方 WorkBuddy MCP 文档；OpenCode 使用当前 V2 文档的 `mcp.servers` 格式。安装器会生成配置，但本机未同时运行这些客户端进行端到端连接验证。
 - 实际使用 MCP 仍需要本机 SOLIDWORKS 2019 已安装、已授权并正在运行；FeatureWorks 是可选许可。
 - 如果 `uv` 不存在，会回退到 `python -m venv` 和 `pip`；需要 Python 3.11+ 和可用的包索引/网络。
 - 默认安装源是当前仓库（editable）；如果打包分发，请使用 `--wheel` 指向构建产物，或确保 `--source` 指向完整仓库。
 - 运行时使用独立的 `%LOCALAPPDATA%\solidworks-mcp\venv`，不会修改系统的全局 Python 环境。
+- 更新检查与一键升级通过 AtomGit v5 API（匿名或 `ATOMGIT_TOKEN`）读取 `summerwindow741/SolidWorks-MCP@main`；若本地插件版本高于上游（例如尚未推送本地新功能），`upgrade` 默认拒绝降级，需显式加 `--force`。
 
 更多使用说明见仓库主文档：[README.zh-CN.md](../../README.zh-CN.md) 和 [FORK_NOTES.md](../../FORK_NOTES.md)。
