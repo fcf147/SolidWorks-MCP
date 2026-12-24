@@ -37,7 +37,8 @@ def test_agent_plugin_files_present():
     for locale in ("en", "zh"):
         meta = json.loads((PLUGIN / "dsh-bundle" / "locale" / f"{locale}.json").read_text(encoding="utf-8"))["meta"]
         assert meta["title"] and meta["description"]
-        assert "detail" not in meta  # README fallback: no preview document required
+        assert meta["detail"] in ("docs/DETAIL.md", "docs/DETAIL.zh.md")
+        assert (PLUGIN / "dsh-bundle" / meta["detail"]).is_file()
     assert not (PLUGIN / "dsh-bundle" / "cordis.patch.yml").exists()
     assert (PLUGIN / "dsh-bundle" / "cordis.patch.yml.tmpl").is_file()
     assert (PLUGIN / "dsh-bundle" / "icon.svg").stat().st_size < 256 * 1024
