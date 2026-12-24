@@ -194,7 +194,10 @@ function createManager(ctx, runtime) {
   async function upgrade(signal) {
     return serialize(async () => {
       const state = serverStatus()
-      const args = ['upgrade', '--client', 'auto']
+      // Only refresh the DSH bundle/runtime here. Other clients (for example
+      // WorkBuddy with its own pre-existing solidworks entry) must not make a
+      // DSH slash command fail with a conflict warning.
+      const args = ['upgrade', '--client', 'dsh']
       if (state.source) args.push('--source', state.source)
       const result = await installer(args, 600000, signal)
       let restartError = null
