@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "SolidWorks 2019 MCP",
-    "description": "Registers the local SOLIDWORKS 2019 MCP server as a managed MCP server (visible under Plugins → Connectors → Custom MCP servers, 108 CAD tools), adds /solidworks slash commands, a capability browser on the plugin page, and update check with one-click upgrade. Run integrations/agent-plugin/install.py first and keep SOLIDWORKS running. Tools load on demand: call mcp__solidworks__load_tools first, then mcp__solidworks__get_status to check the connection.",
+    "description": "Registers the local SOLIDWORKS 2019 MCP server as a managed MCP server (visible under Plugins → Connectors → Custom MCP servers, 109 CAD tools), adds /solidworks slash commands, a capability browser on the plugin page, and update check with one-click upgrade. Run integrations/agent-plugin/install.py first and keep SOLIDWORKS running. Tools load on demand: call mcp__solidworks__load_tools first, then mcp__solidworks__get_status to check the connection.",
     "detail": "docs/DETAIL.md"
   }
 }
