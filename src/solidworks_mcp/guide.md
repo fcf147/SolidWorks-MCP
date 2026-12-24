@@ -300,6 +300,25 @@ stray drag in SolidWorks can change the part.
   `swept_region(part, dimension, values, heights_mm, margin_mm=..., frame=
   "Cover-1")` outlines it in a plane, in the cover's coordinates, as points for
   an `add_sketch` spline to cut with.
+- **Rebuilding a top-level assembly**: `list_components` is tolerant of
+  lightweight/suppressed components (each entry carries `state`, `fixed`,
+  `floating`, `diagnostics`; pass `include_bounding_box=False` for a fast
+  listing on large assemblies), and `resolve_components` loads lightweight
+  geometry without changing placement or mates. `set_component_fixed_state`
+  fixes or floats EXISTING top-level components by exact `Name2` (default
+  `dry_run=True`, never saves); it reports pose drift when floating an
+  under-constrained part. `list_mates(detail="full")` gives every mate's
+  entities, persistent references and measured residual; `delete_mates` provides
+  dry-run/selectors and a `rollback_token` for
+  `restore_deleted_mates`. `get_constraint_status` reports
+  `GetConstrainedStatus()` and remaining DOFs (on 2019 `GetRemainingDOFs` may
+  return `unavailable`, in which case `constrained_status` is the verifiable
+  conclusion). For pose-preserving mating, `query_mate_candidates` (scope with
+  `components=[...]` on large assemblies) and `plan_mates_for_current_pose`
+  are read-only; `apply_mate_plan(plan_id=...)` or `explicit_mates=[...]`
+  checks pose drift per mate, rolls back incompatible candidates, and never
+  saves. No write tool changes the file on disk: save explicitly only after
+  review.
 - **A person's part**: `list_features` names their sketches and planes.
   `read_sketch` reads a sketch back in model coordinates, so you can check it
   against the points that must fit before building on it. `extrude_sketch` and

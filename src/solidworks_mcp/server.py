@@ -1241,16 +1241,186 @@ async def insert_component(path: str, x_mm: float = 0.0, y_mm: float = 0.0,
 
 
 @mcp.tool()
-async def list_components() -> dict:
-    """List the assembly's components (name, path, fixed, position, rotation, bounding box) and mates.
+async def list_components(include_bounding_box: bool = True) -> dict:
+    """List top-level components and mates without letting a lightweight/broken component hide the rest.
 
     Positions are in mm and rotations in degrees, both in assembly coordinates;
-    the bounding box of each component is in assembly coordinates too. Each
-    mate gives its name, SolidWorks type, the dimension of a distance or angle
-    mate, and an error when SolidWorks flags it. A component that shows no
-    geometry carries a `problem` (see replace_component).
+    bounding_box_mm defaults to tight boxes for backward compatibility (slow
+    on large sub-assemblies); pass include_bounding_box=False for a fast
+    listing, or null with diagnostics when geometry is not loaded (never 0).
+    Each component has state
+    (resolved/lightweight/suppressed/hidden/unknown), fixed/floating,
+    has_problem and diagnostics. summary counts them. For full mate entities
+    use list_mates(detail="full").
     """
-    return await _call(_session.list_components)
+    return await _call(_session.list_components, include_bounding_box)
+
+
+@mcp.tool()
+async def resolve_components(names: str | list = "all", include_subassemblies: bool = False) -> dict:
+    """Load lightweight geometry for top-level components ("all" or exact Name2 list).
+
+    Returns resolved, already_resolved and failed lists plus before/after state.
+    Does not change placement, fixed state, mates, visibility or suppression.
+    """
+    return await _call(_session.resolve_components, names, include_subassemblies)
+
+
+@mcp.tool()
+async def set_component_fixed_state(names: str | list = "all_top_level", state: str = "fixed",
+                                    only_if_current: str | None = None, dry_run: bool = True,
+                                    resolve_lightweight: bool = True, exclude: list | None = None) -> dict:
+    """Fix or float EXISTING top-level components by exact Name2 (no fuzzy names).
+
+    names: "all_top_level" or a list; exclude removes exact names. state:
+    "fixed" or "float". Defaults to dry_run=True and never saves. Returns
+    requested/changed/unchanged/failed with before/after fixed state and pose
+    delta. Floating does not delete mates; if constraints are incomplete
+    SolidWorks may move the part and the displacement is reported in warnings.
+    """
+    return await _call(_session.set_component_fixed_state, names, state, only_if_current,
+                       dry_run, resolve_lightweight, exclude)
+
+
+@mcp.tool()
+async def list_mates(detail: str = "summary", include_broken: bool = True,
+                     page_size: int = 100, cursor: str | None = None,
+                     validate_references: bool = False) -> dict:
+    """Structured, paginated inventory of TOP-LEVEL mates only.
+
+    detail="summary": name, type, components, status, dimensions, error.
+    detail="full": adds every mate entity's component, persistent reference ID
+    and validity, entity type, world geometry summary, alignment/flip and
+    measured residual. Broken references are listed with their error.
+    """
+    return await _call(_session.list_mates, detail, include_broken, page_size, cursor, validate_references)
+
+
+@mcp.tool()
+async def delete_mates(names: list | None = None, selector: str | None = None,
+                       dry_run: bool = True, atomic: bool = True,
+                       component: str | None = None, rebuild: bool = False) -> dict:
+    """Delete top-level mates by exact names or selector, with dry-run and rollback.
+
+    selector: "all_top_level" | "broken" | "healthy" | "by_component" (with
+    component=exact Name2). Defaults to dry_run=True and never saves. The
+    formal call snapshots transforms, fixed state and mate definitions first;
+    on failure with atomic=True it re-adds equivalent mates and restores poses.
+    Returns deleted details, mate_errors before/after, per-component drift and
+    a rollback_token. rebuild defaults to False so under-constrained floating
+    parts are not deliberately re-solved before poses are reported.
+    """
+    return await _call(_session.delete_mates, names, selector, dry_run, atomic, component, rebuild)
+
+
+@mcp.tool()
+async def restore_deleted_mates(rollback_token: str) -> dict:
+    """Best-effort restore of mates deleted earlier by delete_mates in this server session.
+
+    Rebuilds equivalent mates from the snapshot's persistent references and
+    restores component transforms. SolidWorks has no native transaction, so
+    restored feature names/tree order may differ from the originals.
+    """
+    return await _call(_session.restore_deleted_mates, rollback_token)
+
+
+@mcp.tool()
+async def get_constraint_status(assembly: str | None = None, anchor: str | None = None,
+                                exclude: list | None = None) -> dict:
+    """Read-only per-component fixed/floating, mates, constrained status and remaining-DOF report.
+
+    Uses SOLIDWORKS 2019 IComponent2.GetConstrainedStatus() and GetRemainingDOFs().
+    When GetRemainingDOFs returns Unavailable/Failed, remaining_dofs.available is
+    false and constrained_status is reported as the verifiable conclusion. Also
+    scans current mate errors, isolated floating parts, and reports whether the
+    given anchor is the only fixed component.
+    """
+    return await _call(_session.get_constraint_status, assembly, anchor, exclude)
+
+
+@mcp.tool()
+async def get_audit_log(limit: int = 100) -> dict:
+    """Return recent in-memory write-operation audit entries (document, operation, before/after summary)."""
+    return await _call(_session.get_audit_log, limit)
+
+
+@mcp.tool()
+async def query_mate_candidates(scope: str = "top_level",
+                               modes: list | None = None,
+                               tolerance_mm: float = 0.02,
+                               parallel_angle_deg: float = 0.1,
+                               concentric_axis_deg: float = 0.1,
+                               max_distance_mm: float = 100.0,
+                               include_hidden: bool = False,
+                               min_area_mm2: float = 100.0,
+                               min_radius_mm: float = 0.5,
+                               max_faces_per_component: int = 16,
+                               max_pairs_per_component: int = 6,
+                               include_subassemblies: bool = False,
+                               include_persistent_ids: bool = True,
+                               components: list | None = None,
+                               time_budget_s: float = 60.0,
+                               region_mm: list | None = None) -> dict:
+    """Read-only cross-top-level-component mate candidates in ASSEMBLY world coordinates.
+
+    modes: subset of coincident_faces, concentric_cylinders, parallel_planes,
+    distance_faces.  A sub-assembly's faces are given with their leaf part
+    path; only cross-top-level-component pairs are reported.  Overlap is a
+    conservative bounding-box estimate (overlap_approximate=true), not an
+    exact polygon intersection.  Each candidate carries a '#idx' face selector
+    usable directly by add_mate / apply_mate_plan.
+    Sub-assemblies are skipped by default (their internal faces are expensive
+    to expand); pass include_subassemblies=True to traverse their leaf parts.
+    Use components=[...] to scope a large assembly, and time_budget_s to stop
+    cleanly with timed_out=True instead of exceeding the MCP call timeout.
+    """
+    return await _call(_session.query_mate_candidates, scope,
+                       modes,
+                       tolerance_mm, parallel_angle_deg, concentric_axis_deg,
+                       max_distance_mm, include_hidden, min_area_mm2, min_radius_mm,
+                       max_faces_per_component, max_pairs_per_component,
+                       include_subassemblies, include_persistent_ids,
+                       components, time_budget_s, region_mm)
+
+
+@mcp.tool()
+async def plan_mates_for_current_pose(anchor: str | None = None,
+                                      constrain: list | None = None,
+                                      exclude_from_auto_mates: list | None = None,
+                                      tolerances_mm: dict | None = None,
+                                      max_candidates_per_component: int = 12) -> dict:
+    """Read-only candidate mate plan for the current pose; never writes to the model.
+
+    Returns per-component suggested mates and explicit coverage/gaps.  Anchor
+    and exclude_from_auto_mates components are never given suggested mates.
+    Unsupported components are reported as gaps, not silently skipped.
+    """
+    return await _call(_session.plan_mates_for_current_pose, anchor, constrain,
+                       exclude_from_auto_mates, tolerances_mm, max_candidates_per_component)
+
+
+@mcp.tool()
+async def apply_mate_plan(explicit_mates: list | None = None,
+                          prune: bool = False, stop_on_error: bool = True,
+                          preserve_pose: bool = True, atomic: bool = False,
+                          save: bool = False,
+                          pose_tolerance_mm: float = 0.01,
+                          pose_tolerance_deg: float = 0.01,
+                          plan_id: str | None = None) -> dict:
+    """Apply an explicit reviewed list of mates with pose preservation.
+
+    Provide plan_id from plan_mates_for_current_pose or explicit_mates.
+    Each item has comp_a/face_a/comp_b/face_b and optional mate_type,
+    distance_mm, angle_deg, flip; face selectors are '#idx' from
+    list_faces(component=...) or query_mate_candidates.  preserve_pose=True
+    checks world transforms before/after each mate and rolls back that mate
+    if the solver moved a component beyond tolerance.  atomic=True rolls back
+    all mates added by this call on the first error.  Never saves (save=True
+    is refused): save explicitly with save_assembly after review.
+    """
+    return await _call(_session.apply_mate_plan, explicit_mates, prune, stop_on_error,
+                       preserve_pose, atomic, save, pose_tolerance_mm, pose_tolerance_deg,
+                       plan_id)
 
 
 @mcp.tool()

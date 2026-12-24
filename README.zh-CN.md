@@ -383,7 +383,7 @@ FeatureWorks 工具只对**导入的无历史实体（BaseBody）**做特征识�
 
 ---
 
-## 7. MCP 工具总览（98 个）
+## 7. MCP 工具总览（108 个）
 
 > 完整参数、返回值和逐项说明见英文 [README.md](README.md) 的 Tools 章节；AI 通过 `solidworks://guide` 资源还能读取建模指南。下面按类别列出全部工具及用途。
 
@@ -472,13 +472,22 @@ FeatureWorks 工具只对**导入的无历史实体（BaseBody）**做特征识�
 - `set_custom_property`：设置自定义属性（text/number/double/yesno/date）
 - `delete_custom_property`：删除自定义属性
 
-### 7.5 装配体（16 个）
+### 7.5 装配体（26 个）
 
 - `new_assembly`：新建装配体
 - `open_assembly`：打开装配体或导入 STEP/IGES/Parasolid 装配体
 - `save_assembly`：保存 `.sldasm`
 - `insert_component`：插入零件或子装配体（可指定配置）
 - `list_components`：列出组件、位姿、配合
+- `resolve_components`：还原轻量化组件几何（不改变位姿/固定状态/配合）
+- `set_component_fixed_state`：按精确 `Name2` 批量固定/浮动顶层组件（默认 dry-run）
+- `list_mates`：结构化、分页的顶层配合清单（含端点组件、持久引用、实测残差）
+- `delete_mates` / `restore_deleted_mates`：安全批量删除顶层配合与内存快照回滚
+- `get_constraint_status`：逐组件约束状态/剩余自由度/孤立件与缺口汇总
+- `get_audit_log`：查看写操作内存审计
+- `query_mate_candidates`：世界坐标跨组件贴合/同轴/定向/距离候选（只读）
+- `plan_mates_for_current_pose`：只读候选计划与覆盖缺口
+- `apply_mate_plan`：按已审阅计划或显式配合保位提交（默认不保存）
 - `replace_component`：替换组件
 - `set_component_transform`：移动/旋转组件
 - `add_mate`：添加配合
@@ -509,6 +518,7 @@ FeatureWorks 工具只对**导入的无历史实体（BaseBody）**做特征识�
 - **螺纹工具提示缺少 Thread Profiles**：安装可选 Thread Profiles 库并在 选项 → 文件位置 → Thread Profiles 配置路径；未安装时对应测试和自检为 SKIP，而不是构建失败。
 - **`uv build` / `uv pip install` 下载失败**：检查网络/代理；可在 PowerShell 设置 `HTTP_PROXY` / `HTTPS_PROXY`，或先下载 wheel 后离线安装。
 - **修改了代码但 MCP 客户端仍在跑旧版本**：重新执行 `uv pip install ... --reinstall`（或重新 `uv build` 后安装 wheel），然后重启 MCP 客户端；客户端会缓存子进程。
+- **新增的装配工具没有出现在工具列表中**：本仓库是 editable 安装，新增 MCP 工具需重启 MCP 服务器进程（客户端缓存工具清单），不是重新安装依赖。
 - **长时间运行后 SolidWorks 内存高**：先保存工作，再重启 SOLIDWORKS，不要在工具调用过程中重启（COM 连接会断开）。
 
 ---

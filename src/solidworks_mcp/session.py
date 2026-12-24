@@ -30,6 +30,8 @@ import win32com.client
 import win32gui
 
 from . import __version__, binding, compat, featureworks, free_sketch
+from .assembly_tools import AssemblyToolsMixin, _pose_delta
+from .mate_planner import MatePlannerMixin
 from .constants import (
     FEATURE_ERRORS,
     DRAWING_FORMATS,
@@ -170,7 +172,7 @@ def _reads_only(method):
     return tool
 
 
-class SolidWorksSession:
+class SolidWorksSession(AssemblyToolsMixin, MatePlannerMixin):
     """Holds the SolidWorks connection and the current part document."""
 
     def __init__(self) -> None:
@@ -5410,11 +5412,24 @@ class SolidWorksSession:
 
     def rebuild(self, top_only: bool = False) -> dict:
         model = self._require_model()
+        before = None
+        if int(model.GetType()) == SW_DOC_ASSEMBLY:
+            before = {c.Name2: self._safe_transform_data(c) for c in self._components(binding.wrap(model, self._mod.IAssemblyDoc))}
         rebuilt_ok = bool(model.ForceRebuild3(top_only))
         result = {"ok": True, "rebuild_ok": rebuilt_ok}
         if int(model.GetType()) == SW_DOC_ASSEMBLY:  # a mate that lost its face holds nothing, yet rebuilds fine
             result["mate_errors"] = [{"name": mate.Name, "error": trouble} for mate in self._mates()
                                      if (trouble := self._mate_trouble(mate))]
+            moved = {}
+            for comp in self._components(binding.wrap(model, self._mod.IAssemblyDoc)):
+                old = (before or {}).get(comp.Name2)
+                dm, ddeg = _pose_delta(old, self._safe_transform_data(comp))
+                if dm is not None and (dm > 1e-6 or ddeg > 1e-6):
+                    moved[comp.Name2] = (dm, ddeg)
+            self._last_rebuild_drift = {"document": model.GetTitle(), "moved": moved}
+            result["pose_drift"] = {"max_mm": max([v[0] for v in moved.values()] + [0.0]),
+                                    "max_deg": max([v[1] for v in moved.values()] + [0.0]),
+                                    "moved": [{"name": k, "delta_mm": v[0], "delta_deg": v[1]} for k, v in moved.items()]}
         return result
 
     # --- measurement ----------------------------------------------------------
@@ -6717,15 +6732,10 @@ class SolidWorksSession:
             self._fix_component(asm, comp)
         return {"ok": True, "component": self._component_entry(comp)}
 
-    @_reads_only
-    def list_components(self) -> dict:
-        """List the components (name, path, fixed, placement, bounding box) and
-        the mates: name, SolidWorks type, the dimension of a distance or angle
-        mate, and the error of a mate SolidWorks flags."""
-        asm = self._require_assembly()
-        comps = [self._component_entry(c) for c in self._components(asm)]
-        return {"ok": True, "count": len(comps), "components": comps,
-                "mates": [self._mate_entry(mate) for mate in self._mates()]}
+    def list_components(self, include_bounding_box: bool = True) -> dict:
+        """List top-level components/mates; tolerant of lightweight/suppressed
+        components (implemented in assembly_tools.AssemblyToolsMixin)."""
+        return AssemblyToolsMixin.list_components(self, include_bounding_box=include_bounding_box)
 
     def _mate_entry(self, mate) -> dict:
         entry = {"name": mate.Name, "type": mate.GetTypeName2()}
@@ -6880,8 +6890,9 @@ class SolidWorksSession:
 
     def _component_face(self, comp, selector: str):
         """Face '+x' / '-z:inner' of a component, face '#5' by its
-        list_faces(component=...) index, or face '@x,y,z' through that point;
-        returns (IFace2, the part it is on).
+        list_faces(component=...) index, face '@x,y,z' through that point, or
+        'pid:<base64>' from a persistent face reference; returns (IFace2, the
+        part it is on).
 
         The direction is read in the COMPONENT's own coordinate system (verified:
         a component's faces keep part coordinates however the component is
@@ -6890,6 +6901,20 @@ class SolidWorksSession:
         inside of a room wall, not its skin. An index reaches any face, such as a
         hole for a concentric mate; so does a point on it, in the same coordinates.
         """
+        sel = str(selector).strip()
+        if sel.startswith("pid:"):
+            import base64
+            ext = binding.wrap(self._model.Extension, self._mod.IModelDocExtension)
+            try:
+                ref = self._persist_object(ext, base64.b64decode(sel[4:]))
+            except Exception as exc:  # noqa: BLE001
+                raise SolidWorksError(f"Invalid persistent face reference for '{comp.Name2}': {exc}") from None
+            face = binding.wrap(ref, self._mod.IFace2)
+            if face is None:
+                raise SolidWorksError(f"Persistent face reference for '{comp.Name2}' is no longer a face.")
+            entity = binding.wrap(ref, self._mod.IEntity)
+            owner = binding.wrap(entity.GetComponent(), self._mod.IComponent2) if entity is not None else None
+            return face, (owner if owner is not None else comp)
         faces = self._component_faces(comp)
         if str(selector).strip().startswith("@"):
             return self._component_face_at(comp, faces, self._point_selector(selector))
