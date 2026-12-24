@@ -5,9 +5,13 @@ COM members already used by session.py / assembly_tools.py:
 
 * ``IComponent2.Transform2``, ``IFace2.GetSurface/GetBox/GetArea/Normal``,
   ``ISurface.PlaneParams/CylinderParams``, ``IAssemblyDoc.AddMate5``.
-* Face selectors are ``"#idx"`` in ``_component_faces(comp)`` order, which is
-  the exact same ordering ``list_faces(component=...)`` and ``add_mate`` use,
-  so every candidate can be passed straight to ``add_mate`` / ``apply_mate_plan``.
+* Candidate faces are addressed by short session references ``"swref:fN"``
+  backed by SolidWorks' persistent face reference, so the exact face selected
+  by ``query_mate_candidates`` is reused by ``add_mate`` / ``apply_mate_plan``.
+  Each candidate also carries a short ``candidate_id`` accepted by
+  ``apply_mate_plan`` and ``apply_mate_candidates``.  The raw per-body
+  enumeration index is diagnostic only (``native_face_index``) and is never
+  used as a selector.
 
 The geometry checks are deliberately conservative and approximate: a positive
 overlap is inferred from the expanded world bounding boxes in the tangent
@@ -17,7 +21,6 @@ for human review, never a claim of kinematic correctness.
 
 from __future__ import annotations
 
-import base64
 import math
 import time
 
@@ -96,12 +99,69 @@ def _bbox_overlap(a, b, tol):
 class MatePlannerMixin:
     """FR-05 (candidates), FR-06 (plan), FR-07 (pose-preserving apply)."""
 
+    _CANDIDATE_CACHE_LIMIT = 2000
+
+    def _candidate_registry(self) -> dict:
+        registry = getattr(self, "_mate_candidate_cache", None)
+        if registry is None:
+            registry = self._mate_candidate_cache = {"next": 0, "by_id": {}}
+        return registry
+
+    @staticmethod
+    def _candidate_mate_spec(candidate: dict) -> dict:
+        """Convert one query candidate into an explicit_mates specification."""
+        spec = {
+            "comp_a": candidate["components"][0],
+            "face_a": candidate["faces"][0]["face"],
+            "comp_b": candidate["components"][1],
+            "face_b": candidate["faces"][1]["face"],
+            "mate_type": candidate["type"],
+        }
+        for key in ("distance_mm", "angle_deg"):
+            if key in candidate:
+                spec[key] = candidate[key]
+        if "flip" in candidate:
+            spec["flip"] = bool(candidate["flip"])
+        return spec
+
+    def _resolve_mate_spec(self, raw_spec) -> dict:
+        """Expand a candidate_id item into an explicit mate specification."""
+        if not isinstance(raw_spec, dict):
+            raise SolidWorksError("Each mate specification must be an object.")
+        spec = dict(raw_spec)
+        candidate_id = spec.pop("candidate_id", None)
+        if candidate_id is None:
+            return spec
+        cached = self._candidate_registry()["by_id"].get(str(candidate_id))
+        if cached is None:
+            raise SolidWorksError(
+                f"Unknown candidate_id '{candidate_id}'. Run query_mate_candidates again; "
+                "candidate ids are scoped to the current MCP session."
+            )
+        resolved = dict(cached)
+        overridable = {"mate_type", "distance_mm", "angle_deg", "flip"}
+        for key, value in spec.items():
+            if key in ("comp_a", "face_a", "comp_b", "face_b") and value != resolved.get(key):
+                raise SolidWorksError(
+                    f"candidate_id '{candidate_id}' fixes {key}={resolved.get(key)!r}; "
+                    f"passing a different {key} is refused."
+                )
+            if key not in overridable:
+                if key in ("comp_a", "face_a", "comp_b", "face_b"):
+                    continue
+                raise SolidWorksError(f"Unsupported override '{key}' for candidate_id '{candidate_id}'.")
+            resolved[key] = value
+        resolved["candidate_id"] = str(candidate_id)
+        return resolved
+
     def _world_face_entry(self, comp, part, index, face, include_persistent_id=True, frame=None):
         """World-coordinate geometry of one face of a leaf part in `comp`.
 
-        The face selector is its SolidWorks persistent reference ('pid:...'),
-        which stays valid for `add_mate` even when the native face order
-        changes; a '#idx' fallback is returned if no persistent ID is available.
+        The selector is a short session reference ('swref:...') backed by
+        SolidWorks' persistent face reference.  `native_face_index` is the raw
+        per-body enumeration index and is informational only; if no persistent
+        reference can be obtained, fall back to the canonical list_faces index
+        ('#idx'), never to that raw index.
         """
         rotation, shift_m, _scale = frame if frame is not None else self._frame(part)
         shift = [m_to_mm(s) for s in shift_m]
@@ -109,23 +169,39 @@ class MatePlannerMixin:
         box = face.GetBox()
         entry = {
             "component": comp.Name2,
+            "leaf_part": part.Name2,
             "part": part.Name2,
             "part_path": (comp.Name2 + "/" + part.Name2) if part.Name2 != comp.Name2 else comp.Name2,
             "native_face_index": index,
+            "part_transform": {
+                "rotation": [[round(v, 9) for v in row] for row in rotation],
+                "translation_mm": [round(m_to_mm(v), 4) for v in shift_m],
+                "scale": _scale,
+                "frame": "top_assembly_world",
+            },
             "area_mm2": round(face.GetArea() * 1e6, 3),
             "surface_type": ("planar" if surface is not None and surface.IsPlane() else
                              "cylindrical" if surface is not None and surface.IsCylinder() else "other"),
         }
-        if include_persistent_id:
+        try:
+            selector, persistent_b64 = self._register_short_face_ref(comp, part, face)
+            entry["face_selector"] = selector
+            entry["selector_kind"] = "swref"
+            if include_persistent_id:
+                entry["persistent_id"] = persistent_b64
+        except Exception as exc:  # noqa: BLE001 - fall back to a canonical list index
             try:
-                ext = binding.wrap(self._model.Extension, self._mod.IModelDocExtension)
-                entry["persistent_id"] = base64.b64encode(bytes(
-                    ext.GetPersistReference3(face))).decode("ascii")
-                entry["face_selector"] = "pid:" + entry["persistent_id"]
-            except Exception:  # noqa: BLE001 - a missing persistent ID is reported by its absence
-                entry["face_selector"] = f"#{index}"
-        else:
-            entry["face_selector"] = f"#{index}"
+                canonical_index = self._component_face_index(comp, part, face)
+                entry["face_selector"] = f"#{canonical_index}"
+                entry["selector_kind"] = "list_index"
+                entry["list_face_index"] = canonical_index
+                entry["selector_note"] = (
+                    "persistent reference unavailable; using canonical list_faces(component=...) index"
+                )
+            except Exception as exc2:  # noqa: BLE001 - never emit a native index as a selector
+                entry["face_selector"] = None
+                entry["selector_kind"] = "unavailable"
+                entry["selector_error"] = f"{exc}; {exc2}"
         if box and len(box) >= 6:
             corners = [[box[x], box[y], box[z]] for x in (0, 3) for y in (1, 4) for z in (2, 5)]
             world = [_frame_point(rotation, shift, [m_to_mm(c) for c in corner]) for corner in corners]
@@ -154,12 +230,13 @@ class MatePlannerMixin:
                              max_faces_per_component=200, diagnostics=None,
                              include_subassemblies=False, include_persistent_ids=True,
                              deadline=None):
-        """Index world faces of top-level components in native body order.
+        """Index world faces of top-level components, including nested leaf parts.
 
-        Deliberately does NOT call the full `_component_faces` sort (which
-        makes four COM calls for every face of a large assembly): faces are
-        filtered by area and capped as they are read, and identified by their
-        persistent reference so `add_mate` can still select them exactly.
+        Deliberately does NOT call the full `_component_faces` sort for normal
+        candidates (it makes four COM calls for every face of a large assembly):
+        faces are filtered by area and capped as they are read, then identified
+        by short references backed by SolidWorks persistent references.  The
+        raw per-body enumeration index is retained only as `native_face_index`.
         """
         out = {}
         for comp in comps:
@@ -204,7 +281,7 @@ class MatePlannerMixin:
                         e = self._world_face_entry(comp, part, idx, face,
                                                    include_persistent_id=bool(include_persistent_ids),
                                                    frame=part_frame)
-                        if "world_bbox_mm" not in e:
+                        if "world_bbox_mm" not in e or not e.get("face_selector"):
                             continue
                         kept.append(e)
                     if truncated:
@@ -292,6 +369,8 @@ class MatePlannerMixin:
                     for eb in fb:
                         if per_pair >= max_pairs * 2:
                             break
+                        if not ea.get("face_selector") or not eb.get("face_selector"):
+                            continue  # never propose a face that cannot be selected reliably
                         if not _bbox_overlap(ea["world_bbox_mm"], eb["world_bbox_mm"], tolerance_mm + max_distance_mm):
                             continue
                         if box is not None:
@@ -343,13 +422,21 @@ class MatePlannerMixin:
                             "components": [na, nb],
                             "faces": [
                                 {"component": na, "face": ea["face_selector"], "part_path": ea["part_path"],
-                                 "native_face_index": ea["native_face_index"], "persistent_id": ea.get("persistent_id"),
+                                 "face_selector": ea["face_selector"], "selector_kind": ea.get("selector_kind"),
+                                 "leaf_part": ea["part"], "part_transform": ea.get("part_transform"),
+                                 "list_face_index": ea.get("list_face_index"),
+                                 "native_face_index": ea["native_face_index"],
+                                 **({"persistent_id": ea["persistent_id"]} if ea.get("persistent_id") else {}),
                                  "area_mm2": ea["area_mm2"], "normal": ea.get("normal"),
                                  "point_mm": ea.get("point_mm"), "center_mm": ea.get("world_center_mm"),
                                  "radius_mm": ea.get("radius_mm"), "axis": ea.get("axis"),
                                  "axis_point_mm": ea.get("axis_point_mm")},
                                 {"component": nb, "face": eb["face_selector"], "part_path": eb["part_path"],
-                                 "native_face_index": eb["native_face_index"], "persistent_id": eb.get("persistent_id"),
+                                 "face_selector": eb["face_selector"], "selector_kind": eb.get("selector_kind"),
+                                 "leaf_part": eb["part"], "part_transform": eb.get("part_transform"),
+                                 "list_face_index": eb.get("list_face_index"),
+                                 "native_face_index": eb["native_face_index"],
+                                 **({"persistent_id": eb["persistent_id"]} if eb.get("persistent_id") else {}),
                                  "area_mm2": eb["area_mm2"], "normal": eb.get("normal"),
                                  "point_mm": eb.get("point_mm"), "center_mm": eb.get("world_center_mm"),
                                  "radius_mm": eb.get("radius_mm"), "axis": eb.get("axis"),
@@ -359,13 +446,28 @@ class MatePlannerMixin:
                         })
         candidates.sort(key=lambda c: (_PRIORITY.get(c["type"], 9), -(c.get("confidence") or 0),
                                        -(c.get("overlap_area_mm2") or 0)))
+        registry = self._candidate_registry()
+        for candidate in candidates:
+            registry["next"] += 1
+            candidate_id = f"mc-{registry['next']}"
+            candidate["candidate_id"] = candidate_id
+            spec = self._candidate_mate_spec(candidate)
+            spec["candidate_id"] = candidate_id
+            registry["by_id"][candidate_id] = spec
+        while len(registry["by_id"]) > self._CANDIDATE_CACHE_LIMIT:
+            registry["by_id"].pop(next(iter(registry["by_id"])))
         return {"ok": True, "scope": scope, "modes": sorted(modes), "component_count": len(comps),
                 "face_count": sum(len(indexed[n]["faces"]) for n in names),
                 "count": len(candidates), "counts_by_type": counts,
                 "timed_out": timed_out, "elapsed_s": round(time.time() - started, 2),
-                "candidates": candidates, "diagnostics": diagnostics,
+                "candidates": candidates, "candidate_ids": [c["candidate_id"] for c in candidates],
+                "diagnostics": diagnostics,
                 "note": ("Read-only candidates in assembly world coordinates. Overlap is a conservative "
-                         "bounding-box estimate (overlap_approximate=true); review before applying.")}
+                         "bounding-box estimate (overlap_approximate=true); review before applying. "
+                         "Each face has a short session selector 'swref:fN' (valid for add_mate / "
+                         "apply_mate_plan in this MCP session) and each candidate has candidate_id "
+                         "(valid for apply_mate_plan / apply_mate_candidates). native_face_index is "
+                         "raw per-body enumeration order and must NOT be passed as '#n'.")}
 
     def plan_mates_for_current_pose(self, anchor: str | None = None,
                                     constrain: list | None = None,
@@ -414,7 +516,7 @@ class MatePlannerMixin:
                          "suggested_mates": [
                              {"comp_a": x["components"][0], "face_a": x["faces"][0]["face"],
                               "comp_b": x["components"][1], "face_b": x["faces"][1]["face"],
-                              "mate_type": x["type"],
+                              "mate_type": x["type"], "candidate_id": x.get("candidate_id"),
                               **({"distance_mm": x["distance_mm"]} if "distance_mm" in x else {})}
                              for x in chosen]})
         found = [r["name"] for r in rows if r["status"] == "candidates_found"]
@@ -447,8 +549,12 @@ class MatePlannerMixin:
         """Apply an explicit reviewed list of mates with pose preservation.
 
         Each item: {"comp_a","face_a","comp_b","face_b","mate_type"?,
-        "distance_mm"?, "angle_deg"?, "flip"?}; face selectors are the "#idx"
-        values produced by query_mate_candidates / list_faces(component=...).
+        "distance_mm"?, "angle_deg"?, "flip"?}; face selectors may be short
+        'swref:fN' handles from query_mate_candidates, persistent 'pid:...'
+        references, or canonical '#idx' list_faces(component=...) indices.
+        An item may alternatively be {"candidate_id": "mc-N", ...overrides?}
+        using the id returned by query_mate_candidates; mate_type, distance_mm,
+        angle_deg and flip may be overridden, component/face selectors are fixed.
         preserve_pose=True checks world transforms before/after each mate and
         rolls back that mate if the solver moved a component beyond tolerance.
         atomic=True rolls back all mates added by this call on the first error.
@@ -479,8 +585,10 @@ class MatePlannerMixin:
         added = []
         results = []
         failed = []
-        for i, spec in enumerate(items):
+        for i, raw_spec in enumerate(items):
+            spec = raw_spec
             try:
+                spec = self._resolve_mate_spec(raw_spec)
                 for key in ("comp_a", "face_a", "comp_b", "face_b"):
                     if key not in spec:
                         raise SolidWorksError(f"missing '{key}'")
@@ -516,6 +624,7 @@ class MatePlannerMixin:
                                               "this candidate is incompatible with the current geometry")
                 added.append(name)
                 results.append({"index": i, "ok": True, "mate": name,
+                                "candidate_id": spec.get("candidate_id"),
                                 "mate_type": spec.get("mate_type", "coincident"),
                                 "components": [spec["comp_a"], spec["comp_b"]],
                                 "faces": [spec["face_a"], spec["face_b"]],
@@ -525,7 +634,7 @@ class MatePlannerMixin:
                                                 if res.get("mate_type") == "concentric" else None),
                                 "pose_drift": drift})
             except Exception as exc:  # noqa: BLE001
-                item = {"index": i, "ok": False, "spec": spec, "reason": str(exc),
+                item = {"index": i, "ok": False, "spec": raw_spec, "reason": str(exc),
                         "stage": "apply", "rollback_ok": None, "document_modified": bool(self._model.GetSaveFlag())}
                 results.append(item)
                 failed.append(item)
@@ -553,3 +662,65 @@ class MatePlannerMixin:
                 "mate_errors": [{"name": m.Name, "error": t} for m in self._mates()
                                 if (t := self._safe_trouble(m))],
                 "modified_flag": bool(self._model.GetSaveFlag())}
+
+    def apply_mate_candidates(self, candidate_ids: list | None = None,
+                              overrides: dict | None = None,
+                              preserve_pose: bool = True,
+                              atomic: bool = True,
+                              stop_on_error: bool = True,
+                              pose_tolerance_mm: float = 0.01,
+                              pose_tolerance_deg: float = 0.01,
+                              dry_run: bool = False) -> dict:
+        """Apply candidates returned by query_mate_candidates, by candidate_id.
+
+        Each id (for example "mc-12") resolves to the exact faces captured by
+        that query; no '#idx' mapping is involved.  overrides is an optional
+        mapping candidate_id -> {"mate_type"?, "distance_mm"?, "angle_deg"?,
+        "flip"?}.  preserve_pose=True refuses and rolls back any mate that moves
+        a component; atomic=True rolls back all mates added by this call on the
+        first failure.  dry_run=True returns the resolved explicit_mates without
+        writing to the model.  Candidate ids and short face references are scoped
+        to the current MCP session; rerun query_mate_candidates after a restart.
+        """
+        if not isinstance(candidate_ids, list) or not candidate_ids:
+            raise SolidWorksError("candidate_ids must be a non-empty list of ids from query_mate_candidates.")
+        if overrides is not None and not isinstance(overrides, dict):
+            raise SolidWorksError("overrides must be an object mapping candidate_id to mate fields.")
+        allowed_overrides = {"mate_type", "distance_mm", "angle_deg", "flip"}
+        registry = self._candidate_registry()["by_id"]
+        specs = []
+        for raw_id in candidate_ids:
+            candidate_id = str(raw_id)
+            cached = registry.get(candidate_id)
+            if cached is None:
+                raise SolidWorksError(
+                    f"Unknown candidate_id '{candidate_id}'. Run query_mate_candidates again; "
+                    "candidate ids are scoped to the current MCP session."
+                )
+            spec = dict(cached)
+            spec.pop("candidate_id", None)
+            override = None if overrides is None else overrides.get(candidate_id)
+            if override is not None:
+                if not isinstance(override, dict):
+                    raise SolidWorksError(f"Override for '{candidate_id}' must be an object.")
+                unknown = set(override) - allowed_overrides
+                if unknown:
+                    raise SolidWorksError(
+                        f"Unsupported override field(s) for '{candidate_id}': {sorted(unknown)}. "
+                        f"Allowed: {sorted(allowed_overrides)}."
+                    )
+                spec.update(override)
+            specs.append({**spec, "candidate_id": candidate_id})
+        if dry_run:
+            return {"ok": True, "dry_run": True, "requested": len(specs),
+                    "candidate_ids": [s["candidate_id"] for s in specs],
+                    "resolved_mates": specs,
+                    "note": "No mate was added; pass dry_run=False to apply these resolved mates."}
+        result = self.apply_mate_plan(explicit_mates=specs, prune=False,
+                                      stop_on_error=stop_on_error, preserve_pose=preserve_pose,
+                                      atomic=atomic, save=False,
+                                      pose_tolerance_mm=pose_tolerance_mm,
+                                      pose_tolerance_deg=pose_tolerance_deg,
+                                      plan_id=None)
+        result["candidate_ids"] = [s["candidate_id"] for s in specs]
+        return result
