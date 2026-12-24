@@ -1,6 +1,13 @@
+# Keep the Connectors tab enabled so the managed server row below is visible in
+# Plugins -> Connectors -> Custom MCP servers (@deepseek-ai/dsh-client-ui-connectors).
+- id: client-ui-connectors
+  disabled: false
+
 - insert:
-    - id: solidworks-mcp
-      name: '@deepseek-ai/dsh-mcp-client'
+    # A @deepseek-ai/dsh-mcp-manager/server row is the server representation the
+    # Connectors tab streams and manages. Tool namespace stays mcp__solidworks__*.
+    - id: mcp-server-solidworks
+      name: '@deepseek-ai/dsh-mcp-manager/server'
       config:
         serverName: solidworks
         transport: stdio
@@ -8,5 +15,11 @@
         args: ['-m', 'solidworks_mcp.server']
         env:
           PYTHONIOENCODING: utf-8
-        failOnStartupError: false
         toolLoading: on-demand
+        startupTimeoutMs: 30000
+
+    # Host + Client half: /solidworks commands, capability detail panel,
+    # update check and one-click upgrade (including the MCP service).
+    - id: solidworks-plugin
+      name: '@local/solidworks-mcp-2019'
+      config: {}
