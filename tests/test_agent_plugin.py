@@ -128,6 +128,28 @@ def test_opencode_jsonc_comments_are_accepted_and_backed_up(tmp_path):
     assert list(tmp_path.glob("opencode.jsonc.bak-*"))
 
 
+def test_upgrade_does_not_fail_on_other_client_conflict(tmp_path, monkeypatch, capsys):
+    """WorkBuddy's own older entry must not make a DSH upgrade exit non-zero."""
+    installer = _load_installer()
+    args = installer.build_parser().parse_args([
+        "upgrade", "--client", "workbuddy", "--client", "dsh",
+        "--install-dir", str(tmp_path / "runtime"), "--dsh-bundle-out", str(tmp_path / "bundle"),
+    ])
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setattr(installer, "ensure_runtime", lambda args, home: Path(sys.executable))
+
+    def conflict(path, key, entry, force=False, dry_run=False):
+        raise installer.ConflictError(f"{path}: a different 'solidworks' entry already exists")
+
+    monkeypatch.setattr(installer, "update_named_entry", conflict)
+    code = installer.install_command(args, home, tmp_path, ["workbuddy", "dsh"])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "WARNING [workbuddy]" in captured.err
+    assert (tmp_path / "bundle" / "cordis.patch.yml").is_file()
+
+
 def test_cli_install_status_unregister_end_to_end(tmp_path):
     home = tmp_path / "home"
     home.mkdir()
