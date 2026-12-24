@@ -56,8 +56,8 @@
 
 装配创建、插入/替换组件、固定与浮动、位姿变换、干涉/最小距离/运动与扫掠区域检查。
 
-### 7. 配合与位姿安全规划（10）
-`delete_mate`、`suppress_mate`、`list_mates`、`delete_mates`、`restore_deleted_mates`、`get_constraint_status`、`query_mate_candidates`、`plan_mates_for_current_pose`、`apply_mate_plan`、`add_mate`
+### 7. 配合与位姿安全规划（11）
+`delete_mate`、`suppress_mate`、`list_mates`、`delete_mates`、`restore_deleted_mates`、`get_constraint_status`、`query_mate_candidates`、`plan_mates_for_current_pose`、`apply_mate_plan`、`apply_mate_candidates`、`add_mate`
 
 读取顶层约束状态、只读生成候选配合计划，按位姿保护策略批量添加配合，并支持原子批量撤销与恢复。
 
