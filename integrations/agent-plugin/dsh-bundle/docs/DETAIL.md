@@ -44,8 +44,8 @@ Upstream repository: <https://atomgit.com/summerwindow741/SolidWorks-MCP>
 ### 6. Assemblies and components (15)
 `new_assembly`, `open_assembly`, `save_assembly`, `insert_component`, `list_components`, `resolve_components`, `set_component_fixed_state`, `replace_component`, `set_component_transform`, `delete_component`, `get_assembly_bounding_box`, `measure_distance`, `check_interference`, `check_motion`, `swept_region`
 
-### 7. Mates and pose-safe planning (10)
-`delete_mate`, `suppress_mate`, `list_mates`, `delete_mates`, `restore_deleted_mates`, `get_constraint_status`, `query_mate_candidates`, `plan_mates_for_current_pose`, `apply_mate_plan`, `add_mate`
+### 7. Mates and pose-safe planning (11)
+`delete_mate`, `suppress_mate`, `list_mates`, `delete_mates`, `restore_deleted_mates`, `get_constraint_status`, `query_mate_candidates`, `plan_mates_for_current_pose`, `apply_mate_plan`, `apply_mate_candidates`, `add_mate`
 
 ### 8. FeatureWorks recognition (3)
 `recognize_features`, `recognize_feature_interactive`, `create_recognized_features`
