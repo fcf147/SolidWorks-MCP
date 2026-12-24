@@ -1,0 +1,618 @@
+{
+  "serverName": "solidworks",
+  "toolCount": 108,
+  "categories": [
+    {
+      "id": "connection",
+      "title_zh": "连接与文档管理",
+      "title_en": "Connection and documents",
+      "summary_zh": "连接检查、文档开关、配置与自定义属性管理",
+      "summary_en": "Check connection, manage documents, configurations and custom properties",
+      "tools": [
+        {
+          "name": "get_status",
+          "description_zh": "报告 SOLIDWORKS 是否可达、版本、当前活动文档",
+          "description_en": "Report whether SolidWorks is reachable, its revision, this server's version, and the active/current part."
+        },
+        {
+          "name": "new_part",
+          "description_zh": "新建空白零件并设为当前文档",
+          "description_en": "Create a new empty part document; it becomes the current part."
+        },
+        {
+          "name": "list_documents",
+          "description_zh": "列出 SOLIDWORKS 已打开文档",
+          "description_en": "List the documents open in SolidWorks: title, path (empty until saved), type, unsaved changes."
+        },
+        {
+          "name": "activate_document",
+          "description_zh": "按标题切换当前文档",
+          "description_en": "Make an open document current again by its title, also a new one that was never saved."
+        },
+        {
+          "name": "close_part",
+          "description_zh": "不保存关闭当前文档",
+          "description_en": "Close the current part or assembly without saving (export/save first if needed)."
+        },
+        {
+          "name": "save_part",
+          "description_zh": "保存为原生 .sldprt",
+          "description_en": "Save the current part to a native .sldprt file (so it can be reopened/edited)."
+        },
+        {
+          "name": "open_part",
+          "description_zh": "打开 .sldprt 或导入 STEP/IGES/Parasolid",
+          "description_en": "Open a .sldprt, or import a STEP/IGES/Parasolid file as a new part; it becomes the current part."
+        },
+        {
+          "name": "rebuild",
+          "description_zh": "强制重建零件或装配体",
+          "description_en": "Force a rebuild of the current part or assembly and report whether it rebuilt without errors."
+        },
+        {
+          "name": "list_configurations",
+          "description_zh": "列出配置",
+          "description_en": "List the current part's or assembly's configurations."
+        },
+        {
+          "name": "add_configuration",
+          "description_zh": "新增配置",
+          "description_en": "Add a configuration to the current part or assembly."
+        },
+        {
+          "name": "activate_configuration",
+          "description_zh": "切换活动配置",
+          "description_en": "Make a configuration of the current part or assembly active."
+        },
+        {
+          "name": "delete_configuration",
+          "description_zh": "删除非活动配置",
+          "description_en": "Delete a configuration that is not active from the current part or assembly."
+        },
+        {
+          "name": "list_custom_properties",
+          "description_zh": "列出文档或配置自定义属性",
+          "description_en": "List custom properties: document-level by default, or one configuration's."
+        },
+        {
+          "name": "set_custom_property",
+          "description_zh": "设置自定义属性",
+          "description_en": "Set a custom property on the document, or on one of its configurations."
+        },
+        {
+          "name": "delete_custom_property",
+          "description_zh": "删除自定义属性",
+          "description_en": "Delete a custom property from the document or from one configuration."
+        }
+      ]
+    },
+    {
+      "id": "primitives",
+      "title_zh": "基础实体与草图建模",
+      "title_en": "Primitives and sketches",
+      "summary_zh": "拉伸、旋转、扫掠、放样、参考平面与完全定义草图",
+      "summary_en": "Extrude, revolve, sweep, loft, reference planes and fully defined sketches",
+      "tools": [
+        {
+          "name": "add_box",
+          "description_zh": "在基准面绘制矩形并拉伸为长方体",
+          "description_en": "Add a rectangular block: sketch width x height on the first plane, extrude by depth."
+        },
+        {
+          "name": "add_extruded_profile",
+          "description_zh": "将闭合多边形拉伸为实体",
+          "description_en": "Extrude a closed polygon into a solid: points_mm = [[x,y], ...] in mm."
+        },
+        {
+          "name": "add_extruded_spline",
+          "description_zh": "将闭合样条曲线拉伸为光滑实体",
+          "description_en": "Extrude a smooth CLOSED spline through points: points_mm = [[x,y], ...] in mm."
+        },
+        {
+          "name": "add_disc",
+          "description_zh": "在原点居中拉伸圆盘/法兰",
+          "description_en": "Create a disc/puck/flange: a circle extruded along +Z, centred at (x_mm, y_mm)."
+        },
+        {
+          "name": "add_cylinder",
+          "description_zh": "绕轴旋转轮廓 360° 创建圆柱",
+          "description_en": "Create a cylinder by revolving a profile 360�� about an axis."
+        },
+        {
+          "name": "add_cone",
+          "description_zh": "旋转梯形轮廓创建圆锥/圆台",
+          "description_en": "Create a cone/frustum by revolving a trapezoidal profile 360��."
+        },
+        {
+          "name": "add_revolved_profile",
+          "description_zh": "将前视基准面上的闭合轮廓绕轴旋转",
+          "description_en": "Revolve a closed profile on the Front plane about an axis in it."
+        },
+        {
+          "name": "add_swept_pipe",
+          "description_zh": "沿二维路径扫掠圆形截面生成管/棒",
+          "description_en": "Sweep a circular profile (pipe/tube/rod) along a 2D path on the Front plane."
+        },
+        {
+          "name": "add_swept_profile",
+          "description_zh": "沿二维路径扫掠任意闭合截面",
+          "description_en": "Sweep an arbitrary closed PROFILE (cross-section) along a 2D PATH."
+        },
+        {
+          "name": "add_lofted_solid",
+          "description_zh": "在多个平行平面上放样闭合轮廓",
+          "description_en": "Loft (blend) 2+ closed profiles on parallel planes stacked along +Z."
+        },
+        {
+          "name": "loft_sketches",
+          "description_zh": "依次放样多个已有草图",
+          "description_en": "Loft through 2+ closed sketches of the current part, by name, in order."
+        },
+        {
+          "name": "add_plane",
+          "description_zh": "创建偏置或旋转参考平面并生成尺寸",
+          "description_en": "Make a reference plane to sketch on: an offset or a turned plane, its position a dimension."
+        },
+        {
+          "name": "add_extruded_profile_on_plane",
+          "description_zh": "在参考平面（含斜面）上拉伸多边形",
+          "description_en": "Extrude a polygon drawn on a reference plane, such as one add_plane made at an angle."
+        },
+        {
+          "name": "add_sketch",
+          "description_zh": "在基准面绘制完全定义的线/弧/样条草图",
+          "description_en": "Draw a sketch of lines, arcs and splines on a plane, fully defined, to extrude or cut."
+        },
+        {
+          "name": "extrude_sketch",
+          "description_zh": "拉伸已有命名草图",
+          "description_en": "Extrude an existing sketch of the current part by name, e.g. one a person drew."
+        },
+        {
+          "name": "cut_sketch",
+          "description_zh": "用已有命名草图切除实体",
+          "description_en": "Cut an existing sketch of the current part by name into the body."
+        },
+        {
+          "name": "add_extruded_slot",
+          "description_zh": "拉伸胶囊形/圆头凸耳",
+          "description_en": "Extrude a stadium (rounded tab, lug or link) from point start_mm to end_mm ([x, y] mm)."
+        }
+      ]
+    },
+    {
+      "id": "features",
+      "title_zh": "特征、孔与细节",
+      "title_en": "Features, holes and detail",
+      "summary_zh": "孔/螺纹/筋/圆角/倒角/抽壳/阵列/镜像及实体布尔",
+      "summary_en": "Holes, threads, ribs, fillets, chamfers, shell, patterns, mirror and body booleans",
+      "tools": [
+        {
+          "name": "add_thread",
+          "description_zh": "生成可打印的真实 ISO 公制螺纹特征",
+          "description_en": "Cut a real, printable ISO metric thread (SolidWorks' own Thread feature)."
+        },
+        {
+          "name": "add_rib",
+          "description_zh": "创建加强筋/角撑板",
+          "description_en": "Add a straight stiffening rib / gusset in a plane parallel to the Front plane."
+        },
+        {
+          "name": "add_hole",
+          "description_zh": "沿深度轴钻圆形通孔",
+          "description_en": "Cut a circular through-hole at (x_mm, y_mm), through the part's depth axis."
+        },
+        {
+          "name": "add_counterbore_hole",
+          "description_zh": "在 +Z 面钻沉头螺钉孔",
+          "description_en": "Cut a counterbored screw hole on the +Z face at (x_mm, y_mm)."
+        },
+        {
+          "name": "add_hole_on_face",
+          "description_zh": "在任意平面指定 3D 点钻孔",
+          "description_en": "Drill a round hole on ANY planar face, centred at 3D point (x, y, z) mm."
+        },
+        {
+          "name": "add_hole_wizard",
+          "description_zh": "用异型孔向导按 ISO 标准表创建孔",
+          "description_en": "An ISO hole from SolidWorks' Hole Wizard, sized by its standard tables."
+        },
+        {
+          "name": "add_boss_on_face",
+          "description_zh": "在任意平面长出圆柱凸台/支柱",
+          "description_en": "Grow a round boss (standoff, peg) height_mm out of ANY planar face, centred at (x, y, z) mm."
+        },
+        {
+          "name": "add_extruded_profile_on_face",
+          "description_zh": "在任意平面按 3D 多边形长出凸台",
+          "description_en": "Grow a polygon boss depth_mm out of ANY planar face: points_mm = [[x,y,z], ...] in mm."
+        },
+        {
+          "name": "add_text_on_face",
+          "description_zh": "在任意平面雕刻或浮雕文字",
+          "description_en": "Engrave text into ANY planar face, or emboss it with emboss=True (labels, version numbers)."
+        },
+        {
+          "name": "cut_profile",
+          "description_zh": "从 +Z 面切除多边形凹槽/槽口",
+          "description_en": "Cut a polygonal pocket/slot from the +Z face: points_mm = [[x,y], ...] in mm."
+        },
+        {
+          "name": "cut_profile_on_face",
+          "description_zh": "在任意平面切除 3D 多边形凹槽",
+          "description_en": "Cut a polygon pocket/slot on ANY planar face: points_mm = [[x,y,z], ...] in mm."
+        },
+        {
+          "name": "cut_offset_pocket",
+          "description_zh": "沿轮廓留边挖出带边框的凹腔",
+          "description_en": "Pocket a planar face, leaving a rim rim_mm wide along its outline."
+        },
+        {
+          "name": "cut_slot",
+          "description_zh": "在 +Z 面切出直槽（长圆孔）",
+          "description_en": "Cut a straight slotted hole (obround) on the +Z face."
+        },
+        {
+          "name": "cut_profile_through_plane",
+          "description_zh": "在参考面上绘制多边形并对称切除",
+          "description_en": "Cut a polygon sketched on a reference plane, symmetric about that plane."
+        },
+        {
+          "name": "add_fillet",
+          "description_zh": "以固定半径倒圆边",
+          "description_en": "Round edges of the current part with one constant radius (mm)."
+        },
+        {
+          "name": "add_full_round",
+          "description_zh": "将筋条顶部完全倒圆",
+          "description_en": "Round a rib's top off completely: a full round fillet, as on a moulded part."
+        },
+        {
+          "name": "add_chamfer",
+          "description_zh": "按距离与角度倒角",
+          "description_en": "Chamfer edges of the current part: distance_mm back along a face, at angle_deg (default 45��) to it."
+        },
+        {
+          "name": "add_linear_pattern",
+          "description_zh": "沿方向线性阵列特征",
+          "description_en": "Repeat a feature `count` times, `spacing_mm` apart, along a direction."
+        },
+        {
+          "name": "add_circular_pattern",
+          "description_zh": "绕轴圆周阵列特征",
+          "description_en": "Repeat a feature `count` times evenly around 360�� about an axis."
+        },
+        {
+          "name": "add_mirror",
+          "description_zh": "关于基准面镜像特征或实体",
+          "description_en": "Mirror features, or the whole body, about the 'front'/'top'/'right' plane moved offset_mm."
+        },
+        {
+          "name": "add_shell",
+          "description_zh": "抽壳并保留指定壁厚",
+          "description_en": "Hollow the current part to a wall of thickness_mm, opening one face or more."
+        },
+        {
+          "name": "list_bodies",
+          "description_zh": "列出实体的名称、体积与包围盒",
+          "description_en": "List the part's solid bodies: name, volume and bounding box."
+        },
+        {
+          "name": "combine_bodies",
+          "description_zh": "合并多个实体到指定主体",
+          "description_en": "Combine solid bodies of the part into `main` (a list_bodies name)."
+        },
+        {
+          "name": "split_body",
+          "description_zh": "沿基准面或指定平面分割实体",
+          "description_en": "Split the part's body in two along a plane (front/top/right or a plane by name)."
+        }
+      ]
+    },
+    {
+      "id": "params",
+      "title_zh": "参数化驱动与特征树",
+      "title_en": "Parametric control and feature tree",
+      "summary_zh": "尺寸与方程驱动、材料外观、特征树编辑与重排",
+      "summary_en": "Drive dimensions and equations, material/appearance, edit and reorder feature tree",
+      "tools": [
+        {
+          "name": "set_dimension",
+          "description_zh": "修改命名驱动尺寸并重建测量",
+          "description_en": "Set a named driving dimension (e.g. 'D1@BlockExtrude') in mm, rebuild, and remeasure."
+        },
+        {
+          "name": "list_dimensions",
+          "description_zh": "列出零件全部尺寸及名称",
+          "description_en": "List every dimension in the current part: name (for set_dimension), feature, value, unit."
+        },
+        {
+          "name": "read_sketch",
+          "description_zh": "读取已有草图几何",
+          "description_en": "Read a sketch of the current part back, e.g. one a person drew (a list_features name)."
+        },
+        {
+          "name": "list_features",
+          "description_zh": "按特征树顺序列出建模历史",
+          "description_en": "List the current part's modelling history in tree order: name, type, suppressed."
+        },
+        {
+          "name": "delete_feature",
+          "description_zh": "删除特征及其草图并重建",
+          "description_en": "Delete a feature (a list_features name) with its sketch, then rebuild and remeasure."
+        },
+        {
+          "name": "suppress_feature",
+          "description_zh": "压缩或恢复特征",
+          "description_en": "Suppress a feature, or bring it back with suppress=False; rebuild and remeasure."
+        },
+        {
+          "name": "reorder_feature",
+          "description_zh": "移动特征及其草图在树中的位置",
+          "description_en": "Move a feature (a list_features name), with its sketch, to just before another one; rebuild and remeasure."
+        },
+        {
+          "name": "set_appearance",
+          "description_zh": "设置零件或装配组件颜色/透明度",
+          "description_en": "Colour and/or see-through of the current part, or of one component in an assembly."
+        },
+        {
+          "name": "set_material",
+          "description_zh": "按名称指定材料",
+          "description_en": "Assign a material by name (e.g. \"6061 Alloy\", \"AISI 1020\", \"ABS\")."
+        },
+        {
+          "name": "set_equation",
+          "description_zh": "添加或替换方程/全局变量",
+          "description_en": "Add an equation, or replace the one that sets the same name; rebuild and remeasure."
+        },
+        {
+          "name": "set_equations",
+          "description_zh": "批量设置多条方程并统一重建",
+          "description_en": "Add or replace a list of equations at once, with one rebuild at the end."
+        },
+        {
+          "name": "list_equations",
+          "description_zh": "列出方程与全局变量",
+          "description_en": "List the equations and global variables: index, equation, name it sets, value, global."
+        },
+        {
+          "name": "delete_equation",
+          "description_zh": "按名称或索引删除方程",
+          "description_en": "Delete an equation by the name it sets (\"L_thigh\", \"D1@Boss\") or its list_equations index."
+        }
+      ]
+    },
+    {
+      "id": "inspection",
+      "title_zh": "测量、检查与导出",
+      "title_en": "Measurement, verification and export",
+      "summary_zh": "质量属性、面/边检查、可打印性、截图、工程图与网格切片",
+      "summary_en": "Mass properties, faces/edges, printability, screenshots, drawings and mesh slices",
+      "tools": [
+        {
+          "name": "get_mass_properties",
+          "description_zh": "读取体积、质量、表面积、质心与包围盒",
+          "description_en": "Get volume (mm^3), mass (kg), surface area (mm^2), centre of mass, and bounding box."
+        },
+        {
+          "name": "get_bounding_box",
+          "description_zh": "获取零件精确包围盒",
+          "description_en": "Get the tight bounding box of the current part (min/max/size in mm)."
+        },
+        {
+          "name": "list_faces",
+          "description_zh": "列出面索引、法向、面积和中心",
+          "description_en": "List the part's faces (index, planar?, normal, area, centre) for inspection."
+        },
+        {
+          "name": "list_edges",
+          "description_zh": "列出边索引、类型、长度与端点",
+          "description_en": "List the part's edges: index, type, length, ends; lines also axis and midpoint."
+        },
+        {
+          "name": "check_printability",
+          "description_zh": "检查 3D 打印可行性（含悬垂/方向）",
+          "description_en": "Check the current part for 3D printing, built along `up` ('+z', '-y', ...)."
+        },
+        {
+          "name": "export",
+          "description_zh": "导出 STEP/STL/IGES/Parasolid/3MF",
+          "description_en": "Export the current part or assembly to STEP/STL/IGES/Parasolid/3MF (format from extension)."
+        },
+        {
+          "name": "screenshot",
+          "description_zh": "保存当前零件或装配体截图",
+          "description_en": "Save a screenshot of the current part or assembly (PNG/JPG/TIF)."
+        },
+        {
+          "name": "make_drawing",
+          "description_zh": "生成 PDF 或可编辑 .slddrw 工程图",
+          "description_en": "Make a 2D drawing of the current part: a PDF, or an editable .slddrw."
+        },
+        {
+          "name": "slice_mesh",
+          "description_zh": "按高度切片 STL/3MF 网格",
+          "description_en": "Cross-sections of an STL/3MF mesh at the given heights along axis 'x'/'y'/'z'."
+        },
+        {
+          "name": "compare_with_mesh",
+          "description_zh": "将模型截面与参考网格对比",
+          "description_en": "Compare the current part's cross-sections with a reference mesh's at the same heights."
+        },
+        {
+          "name": "get_audit_log",
+          "description_zh": "返回最近写操作的审计条目",
+          "description_en": "Return recent in-memory write-operation audit entries (document, operation, before/after summary)."
+        }
+      ]
+    },
+    {
+      "id": "assembly",
+      "title_zh": "装配体与组件管理",
+      "title_en": "Assemblies and components",
+      "summary_zh": "装配创建、组件插入/替换/位姿、干涉距离与运动检查",
+      "summary_en": "Create assemblies, insert/replace/pose components, interference, distance and motion checks",
+      "tools": [
+        {
+          "name": "new_assembly",
+          "description_zh": "新建空装配体",
+          "description_en": "Create a new empty assembly document; it becomes the current document."
+        },
+        {
+          "name": "open_assembly",
+          "description_zh": "打开 .sldasm 或导入装配体",
+          "description_en": "Open a .sldasm, or import a STEP/IGES/Parasolid assembly; it becomes the current document."
+        },
+        {
+          "name": "save_assembly",
+          "description_zh": "保存为原生 .sldasm",
+          "description_en": "Save the current assembly to a native .sldasm file (so it can be reopened)."
+        },
+        {
+          "name": "insert_component",
+          "description_zh": "插入 .sldprt/.sldasm 组件到指定原点",
+          "description_en": "Insert a .sldprt, or a .sldasm as a sub-assembly, with its ORIGIN at (x, y, z) mm."
+        },
+        {
+          "name": "list_components",
+          "description_zh": "列出顶层组件与配合",
+          "description_en": "List top-level components and mates without letting a lightweight/broken component hide the rest."
+        },
+        {
+          "name": "resolve_components",
+          "description_zh": "加载轻量化组件几何",
+          "description_en": "Load lightweight geometry for top-level components (\"all\" or exact Name2 list)."
+        },
+        {
+          "name": "set_component_fixed_state",
+          "description_zh": "固定/浮动指定顶层组件",
+          "description_en": "Fix or float EXISTING top-level components by exact Name2 (no fuzzy names)."
+        },
+        {
+          "name": "replace_component",
+          "description_zh": "替换装配中的组件文件",
+          "description_en": "Put another part or assembly file in the place of a component of the current assembly."
+        },
+        {
+          "name": "set_component_transform",
+          "description_zh": "平移/旋转组件位姿",
+          "description_en": "Move/rotate a component: its origin to (x, y, z) mm, rotated rx/ry/rz degrees."
+        },
+        {
+          "name": "delete_component",
+          "description_zh": "从装配体移除组件及其配合",
+          "description_en": "Remove a component from the current assembly, with the mates that hold it."
+        },
+        {
+          "name": "get_assembly_bounding_box",
+          "description_zh": "获取整个装配体包围盒",
+          "description_en": "Get the bounding box of the whole assembly (min/max/size in mm)."
+        },
+        {
+          "name": "measure_distance",
+          "description_zh": "测量组件间/到点/到轴的最小距离",
+          "description_en": "The smallest distance (mm) from a component to another one, a point or an axis."
+        },
+        {
+          "name": "check_interference",
+          "description_zh": "检测组件实体干涉及体积",
+          "description_en": "Report component pairs whose solids overlap, with the volume in mm^3."
+        },
+        {
+          "name": "check_motion",
+          "description_zh": "逐步运动关节并检查装配",
+          "description_en": "Step a joint through its range and check the assembly at every step."
+        },
+        {
+          "name": "swept_region",
+          "description_zh": "计算关节运动扫掠区域",
+          "description_en": "Outline what a component covers in a plane while a joint moves, to keep"
+        }
+      ]
+    },
+    {
+      "id": "mates",
+      "title_zh": "配合与位姿安全规划",
+      "title_en": "Mates and pose-safe planning",
+      "summary_zh": "约束状态、批量配合候选规划、位姿保护应用与原子撤销",
+      "summary_en": "Constraint status, candidate planning, pose-preserving batch apply and atomic rollback",
+      "tools": [
+        {
+          "name": "delete_mate",
+          "description_zh": "删除指定配合",
+          "description_en": "Delete a mate of the current assembly by name (list_components, or add_mate's 'mate')."
+        },
+        {
+          "name": "suppress_mate",
+          "description_zh": "压缩或恢复配合",
+          "description_en": "Suppress a mate so it stops holding its components (it stays in the tree), or bring it back."
+        },
+        {
+          "name": "list_mates",
+          "description_zh": "分页列出顶层配合",
+          "description_en": "Structured, paginated inventory of TOP-LEVEL mates only."
+        },
+        {
+          "name": "delete_mates",
+          "description_zh": "按名称/选择器批量删除配合（支持原子回滚）",
+          "description_en": "Delete top-level mates by exact names or selector, with dry-run and rollback."
+        },
+        {
+          "name": "restore_deleted_mates",
+          "description_zh": "尽力恢复此前删除的配合",
+          "description_en": "Best-effort restore of mates deleted earlier by delete_mates in this server session."
+        },
+        {
+          "name": "get_constraint_status",
+          "description_zh": "报告固定/浮动、欠约束/过约束与自由度状态",
+          "description_en": "Read-only per-component fixed/floating, mates, constrained status and remaining-DOF report."
+        },
+        {
+          "name": "query_mate_candidates",
+          "description_zh": "只读查询世界坐标下的候选配合",
+          "description_en": "Read-only cross-top-level-component mate candidates in ASSEMBLY world coordinates."
+        },
+        {
+          "name": "plan_mates_for_current_pose",
+          "description_zh": "只读生成位姿保护配合计划",
+          "description_en": "Read-only candidate mate plan for the current pose; never writes to the model."
+        },
+        {
+          "name": "apply_mate_plan",
+          "description_zh": "按审阅计划批量施加配合并保持位姿",
+          "description_en": "Apply an explicit reviewed list of mates with pose preservation."
+        },
+        {
+          "name": "add_mate",
+          "description_zh": "在两组件面之间添加配合",
+          "description_en": "Mate a face of one component to a face of another."
+        }
+      ]
+    },
+    {
+      "id": "featureworks",
+      "title_zh": "FeatureWorks 特征识别",
+      "title_en": "FeatureWorks recognition",
+      "summary_zh": "自动/交互式识别导入实体特征并生成可编辑特征树（需许可）",
+      "summary_en": "Automatically or interactively recognize features on imported solids (license required)",
+      "tools": [
+        {
+          "name": "recognize_features",
+          "description_zh": "FeatureWorks 自动识别导入实体特征",
+          "description_en": "FeatureWorks: automatically recognise features on an imported solid body and create them."
+        },
+        {
+          "name": "recognize_feature_interactive",
+          "description_zh": "FeatureWorks 交互式识别指定特征类型",
+          "description_en": "FeatureWorks: interactively recognise one feature type from face(s) of an imported body."
+        },
+        {
+          "name": "create_recognized_features",
+          "description_zh": "将已暂存识别结果创建为特征",
+          "description_en": "FeatureWorks: create features already recognised in a staged call."
+        }
+      ]
+    }
+  ]
+}
