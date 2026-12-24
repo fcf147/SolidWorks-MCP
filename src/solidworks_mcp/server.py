@@ -1367,8 +1367,13 @@ async def query_mate_candidates(scope: str = "top_level",
     distance_faces.  A sub-assembly's faces are given with their leaf part
     path; only cross-top-level-component pairs are reported.  Overlap is a
     conservative bounding-box estimate (overlap_approximate=true), not an
-    exact polygon intersection.  Each candidate carries a '#idx' face selector
-    usable directly by add_mate / apply_mate_plan.
+    exact polygon intersection.  Each candidate has a short candidate_id
+    (accepted by apply_mate_candidates / apply_mate_plan), and each face carries
+    a short session selector 'swref:fN' (accepted by add_mate / apply_mate_plan)
+    plus leaf-part world transform.  native_face_index is raw enumeration order
+    and is NOT a '#n' selector.  include_persistent_ids controls whether the
+    long persistent_id is also returned; short references stay available either
+    way.  Candidate ids and short references are scoped to this MCP session.
     Sub-assemblies are skipped by default (their internal faces are expensive
     to expand); pass include_subassemblies=True to traverse their leaf parts.
     Use components=[...] to scope a large assembly, and time_budget_s to stop
@@ -1411,8 +1416,11 @@ async def apply_mate_plan(explicit_mates: list | None = None,
 
     Provide plan_id from plan_mates_for_current_pose or explicit_mates.
     Each item has comp_a/face_a/comp_b/face_b and optional mate_type,
-    distance_mm, angle_deg, flip; face selectors are '#idx' from
-    list_faces(component=...) or query_mate_candidates.  preserve_pose=True
+    distance_mm, angle_deg, flip; face selectors may be short 'swref:fN'
+    handles from query_mate_candidates, persistent 'pid:...' ids, or canonical
+    '#idx' from list_faces(component=...).  An item may instead be
+    {"candidate_id":"mc-N", optional mate_type/distance/angle/flip overrides}.
+    preserve_pose=True
     checks world transforms before/after each mate and rolls back that mate
     if the solver moved a component beyond tolerance.  atomic=True rolls back
     all mates added by this call on the first error.  Never saves (save=True
@@ -1421,6 +1429,32 @@ async def apply_mate_plan(explicit_mates: list | None = None,
     return await _call(_session.apply_mate_plan, explicit_mates, prune, stop_on_error,
                        preserve_pose, atomic, save, pose_tolerance_mm, pose_tolerance_deg,
                        plan_id)
+
+
+@mcp.tool()
+async def apply_mate_candidates(candidate_ids: list | None = None,
+                               overrides: dict | None = None,
+                               preserve_pose: bool = True,
+                               atomic: bool = True,
+                               stop_on_error: bool = True,
+                               pose_tolerance_mm: float = 0.01,
+                               pose_tolerance_deg: float = 0.01,
+                               dry_run: bool = False) -> dict:
+    """Apply reviewed candidates from query_mate_candidates by candidate_id.
+
+    Pass candidate_ids such as ["mc-12","mc-13"].  No '#idx' conversion is
+    needed: each id resolves to the exact persistent faces captured by the
+    query.  Optional overrides maps candidate_id to any of mate_type,
+    distance_mm, angle_deg, flip.  preserve_pose=True rejects/rolls back any
+    mate that moves a component; atomic=True (default) rolls back all mates
+    added by this call on the first failure.  dry_run=True resolves and returns
+    explicit mate specs without writing.  Candidate ids and short face handles
+    are scoped to the current MCP session/document; rerun query after restart.
+    Never saves the document.
+    """
+    return await _call(_session.apply_mate_candidates, candidate_ids, overrides,
+                       preserve_pose, atomic, stop_on_error,
+                       pose_tolerance_mm, pose_tolerance_deg, dry_run)
 
 
 @mcp.tool()
@@ -1462,6 +1496,8 @@ async def add_mate(comp_a: str, face_a: str, comp_b: str, face_b: str,
     by direction "+x"/"-x"/"+y"/... (optionally "+y:inner" for the cavity side
     of a hollow part), by its list_faces(component=...) index, "#5", or by a
     point on it, "@x,y,z" (a hole's wall: its centre plus the radius along x).
+    A short session reference "swref:fN" returned by query_mate_candidates or
+    a persistent "pid:<base64>" id selects the exact face directly.
     mate_type between planar faces:
     "coincident", "distance" (distance_mm), "parallel", "perpendicular" or
     "angle" (angle_deg between the faces' normals, 0..180); "concentric" between
