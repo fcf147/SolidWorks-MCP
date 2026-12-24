@@ -12,7 +12,7 @@
 >
 > - 以 `@deepseek-ai/dsh-mcp-manager/server` 托管服务器行注册 `solidworks`，自动出现在 **插件 → 连接器 → 自定义 MCP 服务器**（`@deepseek-ai/dsh-client-ui-connectors`）页面，并保持连接器页签开启；
 > - 对话中提供 `/solidworks [需求]` 提醒会话加载并调用 MCP 工具，以及 `/solidworks status`、`/solidworks check`、`/solidworks upgrade` 子命令；
-> - 插件自己的详情页含 108 个 MCP 工具的分类能力总览（`docs/DETAIL.zh.md` / `DETAIL.md`）和可交互的能力检索、更新检查、一键升级面板；
+> - 插件自己的详情页含 109 个 MCP 工具的分类能力总览（`docs/DETAIL.zh.md` / `DETAIL.md`）和可交互的能力检索、更新检查、一键升级面板；
 > - 一键升级从 `https://atomgit.com/summerwindow741/SolidWorks-MCP` 拉取源码到 `%LOCALAPPDATA%\solidworks-mcp\source`，重装隔离 venv 中的 MCP 并重新生成 DSH Bundle，随后重启 MCP 连接；不会覆盖原仓库检出中的本地改动。
 >
 > 为保证连接器页签可见，Bundle 的 patch 会对 `@deepseek-ai/dsh-client-ui-connectors` 写入 `disabled: false`；若需关闭该页签，请先停用本 Bundle 再在插件列表中关闭 Connectors。
@@ -102,9 +102,9 @@ mcp__solidworks__get_status     # 检查与 SOLIDWORKS 的连接
 mcp__solidworks__add_box        # 例：建模工具（加载后可用）
 ```
 
-对话中可输入 `/solidworks <需求>` 提醒会话调用上述 MCP 能力；`/solidworks status`、`/solidworks check`、`/solidworks upgrade` 分别用于查看状态、检查更新和一键升级。插件详情页同时提供 108 个工具的分类能力清单与更新/升级按钮。
+对话中可输入 `/solidworks <需求>` 提醒会话调用上述 MCP 能力；`/solidworks status`、`/solidworks check`、`/solidworks upgrade` 分别用于查看状态、检查更新和一键升级。插件详情页同时提供 109 个工具的分类能力清单与更新/升级按钮。
 
-Bundle 使用 `toolLoading: on-demand`，因为 SolidWorks MCP 有 108 个工具，直接全量注入会占用大量上下文。启用 Bundle 不会自动启动 SOLIDWORKS，也不会修改 FeatureWorks 许可。
+Bundle 使用 `toolLoading: on-demand`，因为 SolidWorks MCP 有 109 个工具，直接全量注入会占用大量上下文。启用 Bundle 不会自动启动 SOLIDWORKS，也不会修改 FeatureWorks 许可。
 
 ## 5. WorkBuddy / CodeBuddy / OpenCode 使用说明
 
