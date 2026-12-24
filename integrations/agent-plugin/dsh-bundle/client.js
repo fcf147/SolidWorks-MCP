@@ -8,7 +8,7 @@ window.__ModuleLoader__.load({
     const COPY = {
       zh: {
         title: 'SolidWorks 2019 MCP 能力与更新',
-        subtitle: '108 个 CAD 工具 · 托管 MCP 服务 · AtomGit 一键升级',
+        subtitle: '109 个 CAD 工具 · 托管 MCP 服务 · AtomGit 一键升级',
         check: '检查更新',
         checking: '检查中…',
         upgrade: '一键升级（含 MCP 服务）',
@@ -32,7 +32,7 @@ window.__ModuleLoader__.load({
       },
       en: {
         title: 'SolidWorks 2019 MCP capabilities and updates',
-        subtitle: '108 CAD tools · managed MCP server · one-click AtomGit upgrade',
+        subtitle: '109 CAD tools · managed MCP server · one-click AtomGit upgrade',
         check: 'Check for updates',
         checking: 'Checking…',
         upgrade: 'Upgrade now (including MCP)',
