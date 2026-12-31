@@ -1,9 +1,10 @@
-"""SolidWorks release compatibility helpers (SW2019 fork).
+"""SolidWorks release compatibility helpers (SW2019 / SW2024 fork).
 
 The upstream server targets SOLIDWORKS 2020+.  This fork adds explicit
-SOLIDWORKS 2019 (major revision 27) support for the modelling and assembly
-tool set.  A release is identified from ``ISldWorks.RevisionNumber``, e.g.
-``"27.5.0"`` is SOLIDWORKS 2019 SP5.
+SOLIDWORKS 2019 (major revision 27) support and is live-verified against
+SOLIDWORKS 2024 SP5 (major revision 32), while keeping the newer-release paths.
+A release is identified from ``ISldWorks.RevisionNumber``, e.g. ``"27.5.0"`` is
+SOLIDWORKS 2019 SP5 and ``"32.5.0"`` is SOLIDWORKS 2024 SP5.
 
 Only put *release facts* here.  Runtime capability detection that can be done
 by asking the installed type library should be done by asking it, not by
@@ -15,7 +16,14 @@ from .errors import SolidWorksError
 # SolidWorks major revision = release year - 1992 (27 -> 2019, 34 -> 2026).
 YEAR_OFFSET = 1992
 
-SUPPORTED_MAJORS = {27: "2019", 28: "2020", 33: "2025", 34: "2026", 35: "2027"}
+SUPPORTED_MAJORS = {
+    27: "2019", 28: "2020", 29: "2021", 30: "2022", 31: "2023",
+    32: "2024", 33: "2025", 34: "2026", 35: "2027",
+}
+# Releases exercised live with this fork. 2019 (legacy COM signatures) and
+# 2024 (modern signatures) are the two maintained targets; other releases keep
+# the upstream paths and are accepted best-effort.
+LIVE_VERIFIED_MAJORS = {27, 32}
 MIN_MAJOR = 27
 
 # SOLIDWORKS 2019 (v27) declares a few methods differently from the newer
