@@ -11,6 +11,8 @@
 [![MCP](https://img.shields.io/badge/MCP-110%20tools-6f42c1)](https://github.com/fcf147/SolidWorks-MCP)
 [![SOLIDWORKS](https://img.shields.io/badge/SOLIDWORKS-2019%20%7C%202024-e4393a)](https://github.com/fcf147/SolidWorks-MCP)
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](https://github.com/fcf147/SolidWorks-MCP/releases/latest)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-fcf147-solidworks-mcp-e4778009/badge.svg)](https://www.tensorblock.co/mcp/servers/github-fcf147-solidworks-mcp-e4778009)
+
 
 > 本仓库是 [hjbaard/SolidWorks-MCP](https://github.com/hjbaard/SolidWorks-MCP) 的下游适配版本，**同时兼容并实机验证 SOLIDWORKS 2019 SP5（major 27 / 类型库 v27.0）与 SOLIDWORKS 2024 SP5（major 32 / 类型库 v32.0）**，同时保留上游较新版本的兼容分支。GitHub 发布与下载仓库：[fcf147/SolidWorks-MCP](https://github.com/fcf147/SolidWorks-MCP)；AtomGit 同步镜像：[summerwindow741/SolidWorks-MCP](https://atomgit.com/summerwindow741/SolidWorks-MCP)。
 
