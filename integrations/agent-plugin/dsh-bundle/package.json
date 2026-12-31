@@ -1,8 +1,8 @@
 {
   "name": "@local/solidworks-mcp-2019",
-  "version": "0.23.0+sw2019.3",
+  "version": "0.24.0+sw2019.2024.1",
   "private": true,
-  "description": "Connect the local SOLIDWORKS 2019 MCP server to DeepSeek Harness.",
+  "description": "Connect the local SOLIDWORKS 2019/2024 MCP server to DeepSeek Harness.",
   "type": "module",
   "exports": {
     ".": "./index.js",
