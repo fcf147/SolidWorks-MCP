@@ -2,11 +2,32 @@
 
 [English](README.md) | **简体中文**
 
-> 本仓库是 [hjbaard/SolidWorks-MCP](https://github.com/hjbaard/SolidWorks-MCP) 的下游适配版本，**同时兼容并实机验证 SOLIDWORKS 2019 SP5（major 27 / 类型库 v27.0）与 SOLIDWORKS 2024 SP5（major 32 / 类型库 v32.0）**，同时保留上游较新版本的兼容分支。本版本的维护仓库是 [AtomGit: summerwindow741/SolidWorks-MCP](https://atomgit.com/summerwindow741/SolidWorks-MCP)，默认分支 `main`。
+[![GitHub stars](https://img.shields.io/github/stars/fcf147/SolidWorks-MCP?style=social)](https://github.com/fcf147/SolidWorks-MCP/stargazers)
+[![GitHub release](https://img.shields.io/github/v/release/fcf147/SolidWorks-MCP?label=release)](https://github.com/fcf147/SolidWorks-MCP/releases/latest)
+[![GitHub downloads](https://img.shields.io/github/downloads/fcf147/SolidWorks-MCP/total)](https://github.com/fcf147/SolidWorks-MCP/releases)
+[![License: MIT](https://img.shields.io/github/license/fcf147/SolidWorks-MCP)](https://github.com/fcf147/SolidWorks-MCP/blob/main/LICENSE)
+[![MCP](https://img.shields.io/badge/MCP-110%20tools-6f42c1)](https://github.com/fcf147/SolidWorks-MCP)
+[![SOLIDWORKS](https://img.shields.io/badge/SOLIDWORKS-2019%20%7C%202024-e4393a)](https://github.com/fcf147/SolidWorks-MCP)
+[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](https://github.com/fcf147/SolidWorks-MCP/releases/latest)
+
+> 本仓库是 [hjbaard/SolidWorks-MCP](https://github.com/hjbaard/SolidWorks-MCP) 的下游适配版本，**同时兼容并实机验证 SOLIDWORKS 2019 SP5（major 27 / 类型库 v27.0）与 SOLIDWORKS 2024 SP5（major 32 / 类型库 v32.0）**，同时保留上游较新版本的兼容分支。GitHub 发布与下载仓库：[fcf147/SolidWorks-MCP](https://github.com/fcf147/SolidWorks-MCP)；AtomGit 同步镜像：[summerwindow741/SolidWorks-MCP](https://atomgit.com/summerwindow741/SolidWorks-MCP)。
 
 SolidWorks MCP 是一个通过 COM 驱动**本机正在运行的 SOLIDWORKS** 的 MCP（Model Context Protocol）服务器。AI 客户端（Claude、Cursor、Cherry Studio 或其他支持 MCP 的客户端）可以调用它创建参数化零件与装配体、修改尺寸、测量体积/质量/包围盒、导出 STEP/STL/3MF 或截图，并在每一步根据测量结果自我校验。
 
 当前版本：`0.24.0+sw2019.2024.2`，共 **110 个 MCP 工具**。
+
+## 🚀 Windows 一键体验
+
+**[⬇️ 下载 Windows 便携版 ZIP](https://github.com/fcf147/SolidWorks-MCP/releases/latest)** — 无需安装 Python，内置全部依赖，支持 SOLIDWORKS 2019 SP5 / 2024 SP5。
+
+1. 解压到普通目录，例如 `D:\Desktop\solidworks-mcp` 或 `C:\Tools\solidworks-mcp`。
+2. 先启动 SOLIDWORKS，再任选一种方式接入 Agent：
+   - **本地命令（stdio）**：命令填 `<解压目录>\solidworks-mcp.exe`，参数留空。
+   - **统一 URL（本机）**：双击 `start-http.cmd`，URL 填 `http://127.0.0.1:8765/mcp`，认证选“无”。
+   - **局域网 URL**：双击 `start-http-lan.cmd`，使用带随机 Bearer 令牌的地址。
+3. 详细说明、配置示例与常见问题见 [Windows 快速上手](packaging/windows/README.txt)。
+
+> 如果这个项目帮你省下了重复建模、量尺寸或写 API 脚本的时间，欢迎点一个 **Star ⭐**，也欢迎在 [Issues](https://github.com/fcf147/SolidWorks-MCP/issues) 反馈需求和兼容性问题。
 
 ---
 
