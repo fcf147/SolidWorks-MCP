@@ -1,6 +1,6 @@
-# SolidWorks MCP
+# SolidWorks MCP (SOLIDWORKS 2019 / 2024 compatible fork)
 
-[简体中文](README.zh-CN.md) | **English**
+**English** | [简体中文](README.zh-CN.md)
 
 [![GitHub stars](https://img.shields.io/github/stars/fcf147/SolidWorks-MCP?style=social)](https://github.com/fcf147/SolidWorks-MCP/stargazers)
 [![GitHub release](https://img.shields.io/github/v/release/fcf147/SolidWorks-MCP?label=release)](https://github.com/fcf147/SolidWorks-MCP/releases/latest)
@@ -9,6 +9,12 @@
 [![MCP](https://img.shields.io/badge/MCP-110%20tools-6f42c1)](https://github.com/fcf147/SolidWorks-MCP)
 [![SOLIDWORKS](https://img.shields.io/badge/SOLIDWORKS-2019%20%7C%202024-e4393a)](https://github.com/fcf147/SolidWorks-MCP)
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](https://github.com/fcf147/SolidWorks-MCP/releases/latest)
+
+> This repository is a downstream fork of [hjbaard/SolidWorks-MCP](https://github.com/hjbaard/SolidWorks-MCP). It is **compatible with and live-verified on both SOLIDWORKS 2019 SP5 (major 27 / type library v27.0) and SOLIDWORKS 2024 SP5 (major 32 / type library v32.0)**, while retaining compatibility paths for newer upstream versions. GitHub release repository: [fcf147/SolidWorks-MCP](https://github.com/fcf147/SolidWorks-MCP); AtomGit mirror: [summerwindow741/SolidWorks-MCP](https://atomgit.com/summerwindow741/SolidWorks-MCP).
+
+SolidWorks MCP is a Model Context Protocol (MCP) server that drives **the copy of SOLIDWORKS already running on your machine** through COM. AI clients such as Claude, Cursor, Cherry Studio or any other MCP-capable client can create parametric parts and assemblies, change dimensions, measure volume/mass/bounding boxes, export STEP/STL/3MF files or screenshots, and self-check each step against the measured result.
+
+Current version: `0.24.0+sw2019.2024.2` with **110 MCP tools**.
 
 ## 🚀 Windows quick start
 
@@ -23,456 +29,570 @@
 
 If this project saves you time modelling, measuring or writing SolidWorks API scripts, please **Star ⭐** the repo and share feedback in [Issues](https://github.com/fcf147/SolidWorks-MCP/issues).
 
-> **SOLIDWORKS 2019 and 2024 downstream fork:** the GitHub release repository is
-> [fcf147/SolidWorks-MCP](https://github.com/fcf147/SolidWorks-MCP); the
-> [AtomGit `main`](https://atomgit.com/summerwindow741/SolidWorks-MCP) is kept as a mirror. See the
-> [Chinese README](README.zh-CN.md) for build and usage instructions,
-> [Docs/SW2019.md](Docs/SW2019.md) and [Docs/SW2024.md](Docs/SW2024.md) for the
-> live-verified release matrices, and [FORK_NOTES.md](FORK_NOTES.md) for the full
-> list of changes against upstream. A cross-client agent installer and DSH
-> MCP bundle live in [`integrations/agent-plugin/`](integrations/agent-plugin/README.md).
+---
 
-**Windows portable release / unified MCP endpoint:** each release ships a
-`solidworks-mcp-<major.minor.patch>-win64.zip` with a self-contained `solidworks-mcp.exe`
-(Python bundled) and launchers. Use it as a stdio local command, or start the
-built-in Streamable HTTP endpoint (`--transport streamable-http`, default
-`http://127.0.0.1:8765/mcp`, optional Bearer token) so URL-based agent clients
-can connect. See `packaging/windows/README.txt` and `scripts/build_windows_release.py`.
+## 1. What this fork adds over upstream
 
-Let an AI agent (Claude, or any other MCP client) model real parametric parts and
-assemblies in **your own SolidWorks** — and **check its own work**. Every
-modelling call returns the measured volume, mass and bounding box, so the agent
-can compare the result with the spec and correct itself instead of guessing that
-it "looks about right".
+Full details are in [FORK_NOTES.md](FORK_NOTES.md) and [Docs/SW2019.md](Docs/SW2019.md). Highlights:
 
-<!-- mcp-name: io.github.hjbaard/solidworks-mcp -->
+- **SOLIDWORKS 2019 API compatibility:** reads the installed version's type library; adapts the 2019 signatures for `GetErrorCode2` and `GetObjectByPersistReference3`, mate error code 51, and 2019-specific material-query and equation interfaces.
+- **SOLIDWORKS 2024 SP5 compatibility:** loads the matching type library per running version (v27/v32); fixes stale default template paths after a 2024 upgrade that made STEP/IGES/Parasolid `LoadFile4` return generic error 1 (temporarily substitutes the real templates and restores user settings); ignores folder features (`ConfigTableFolder`) in imported bodies; normalizes 2024 mate lost-reference native code 51 to `MateBroken(48)`; automatically finds a valid drawing template (including GB A0–A4) and supports paper size, projection angle and scale; reports version as `2024 SP5`.
+- **Unattended-operation fixes:** turns off the "input dimension value" dialog on connect and restores the original preference on clean exit; fixes COM cleanup for already-closed documents; retries failed drawing annotation imports.
+- **Configurations and custom properties:** 7 new tools for independent/derived configurations, activate/delete configuration, and document-level or configuration-level custom properties; `insert_component` can select a configuration; status reports the active configuration.
+- **FeatureWorks recognition:** adds `recognize_features`, `recognize_feature_interactive` and `create_recognized_features` for automatic/interactive recognition and creation on imported bodies (`BaseBody`); handles 2019 first-call warm-up, late-binding type mismatches and internal feature names.
+- **STEP/IGES import:** temporarily disables 3D Interconnect for neutral-format imports so the result is a `BaseBody` that FeatureWorks can recognize (the trade-off is no associative 3D Interconnect import).
+- **Tests and documentation:** adds FeatureWorks unit/live tests, 2019 compatibility tests and investigation reports, plus a portable Windows release pipeline and HTTP MCP transport.
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/hjbaard/SolidWorks-MCP/main/Docs/images/bracket.png" width="32%" alt="3D-print mounting bracket with counterbored holes, bolt circle and cable slot">
-  <img src="https://raw.githubusercontent.com/hjbaard/SolidWorks-MCP/main/Docs/images/thread.png" width="32%" alt="M10 bolt with a real, printable ISO metric thread">
-  <img src="https://raw.githubusercontent.com/hjbaard/SolidWorks-MCP/main/Docs/images/vase.png" width="32%" alt="Revolved and shelled vase">
-</p>
-<p align="center">
-  <img src="https://raw.githubusercontent.com/hjbaard/SolidWorks-MCP/main/Docs/images/pipe.png" width="32%" alt="Swept pipe with rounded bends">
-  <img src="https://raw.githubusercontent.com/hjbaard/SolidWorks-MCP/main/Docs/images/loft.png" width="32%" alt="Lofted and shelled horn">
-</p>
-<p align="center"><sub>Built by the tools themselves: a mounting bracket (every step checked against a hand calculation), an M10 bolt with a real thread, a revolved + shelled vase, a swept pipe, a lofted + shelled horn.</sub></p>
+---
 
-## Why this server
+## 2. Requirements
 
-- **It verifies, not just generates.** Features report measured geometry;
-  dimensions and mates are measured back after the rebuild.
-- **Fully defined sketches.** Every sketch is constrained the way a designer
-  would: dimensions from the origin, relations only where the geometry is
-  exactly horizontal, vertical or on the origin. Tools return their dimensions
-  by role (`width@Sketch1`), so the part stays editable, in SolidWorks or
-  through the agent.
-- **Real CAD, not just primitives.** Extrude, revolve, sweep, loft and splines;
-  holes, counterbores, slots and pockets on any face; rounded polygon corners; ISO holes from the Hole Wizard; real ISO metric threads;
-  fillets, chamfers, shells, patterns, mirrors, ribs, equations and materials. FeatureWorks
-  (automatic and interactive feature recognition) rebuilds an imported STEP/IGES/Parasolid body's
-  editable feature tree. Assemblies
-  with mates and interference checks. STEP/STL/3MF export and screenshots.
-  Engraved and embossed text. Work on existing parts: list, delete, suppress and reorder features; read, extrude and cut a person's sketches; import STEP. Colours per part or component. Joints with concentric and angle mates, checked over their range. Printability checks and dimensioned drawings. Planes at any offset or angle. Several bodies per part, combined and split. Variable fillets and full rounds. Free sketches with tangent arcs and splines. Configurations (including derived variants) and per-configuration or document custom properties, with assembly components inserted in a chosen configuration. FeatureWorks feature recognition (automatic and interactive) on imported bodies. 98 tools in total.
-- **It fails loud.** A call that cannot do what was asked returns
-  `{ok: false, error}` with the cause, never silently wrong geometry.
-- **A fixed, typed tool surface.** There is no "run arbitrary code" tool; the
-  agent can only do what the tools allow.
-- **Tested against real SolidWorks.** 811 tests; each feature's integration test
-  compares the result with a hand calculation.
-- **Local.** It talks to your running SolidWorks over COM; the server itself
-  makes no network calls.
+| Item | Requirement |
+|---|---|
+| Operating system | Windows 10/11 (COM is Windows-only) |
+| SOLIDWORKS | Live-verified on **SOLIDWORKS Premium 2019 SP5 Chinese** and **SOLIDWORKS 2024 SP5 (32.5.0) Chinese**; must be installed, licensed and **already running** |
+| Python | 3.11 or newer (recommended: install [uv](https://docs.astral.sh/uv/getting-started/installation/)) |
+| Templates | Part template must be **Y-up** (SOLIDWORKS 2019 has no Z-up template); make the Y-up part template the default |
+| MCP client | Claude Code / Claude Desktop / Cursor / Cherry Studio or any client supporting stdio MCP (URL clients can use Streamable HTTP) |
+| FeatureWorks | Optional. Requires SOLIDWORKS Professional/Premium with the FeatureWorks add-in installed and licensed |
+| Thread modelling | Optional. Requires the Thread Profiles library to be installed and configured; tests skip if absent |
 
-## Quickstart
+> The server only connects to an **already-running** SOLIDWORKS; it never starts SOLIDWORKS for you. Start SOLIDWORKS before using any tool and make sure no modal dialog is blocking it.
 
-1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
-2. **Start SolidWorks** and leave it open (the server attaches to the running
-   instance — it does not launch one).
-3. Register the server with your MCP client.
+### 2.1 Windows portable release (no Python installation)
 
-   **Claude Code:**
+GitHub Releases provide `solidworks-mcp-<major.minor.patch>-win64.zip`: extract it and run `solidworks-mcp.exe` (with `_internal/` beside it). Python and all dependencies are bundled.
 
-   ```bash
-   claude mcp add solidworks -- uvx solidworks-mcp
-   ```
+- **Local command (stdio, default):** in the agent's MCP settings choose "local command", set the command to the absolute path of `solidworks-mcp.exe`, and leave arguments empty.
+- **Unified URL (Streamable HTTP):** double-click `start-http.cmd`, then in a URL-capable agent choose URL and enter `http://127.0.0.1:8765/mcp` with no authentication. Manually:
+  `solidworks-mcp.exe --transport streamable-http --host 127.0.0.1 --port 8765`
+- **LAN access:** double-click `start-http-lan.cmd`; the script generates a random Bearer token and displays the URL. In the agent enter `http://<this-PC-IP>:8765/mcp` and choose Bearer token auth. A fixed token is also supported through `SOLIDWORKS_MCP_HTTP_TOKEN` or `--token`. Non-loopback binds without a token are refused; `/healthz` is a public health check.
+- Legacy clients can use `--transport sse` (default `/sse`); HTTPS can be provided by a reverse proxy or with `--ssl-certfile` / `--ssl-keyfile`.
+- The ZIP contains `README.txt` (Chinese quickstart) and `examples/` with per-mode configuration samples. Rebuild with `python scripts/build_windows_release.py` (creates the EXE folder, ZIP and `SHA256SUMS.txt`).
 
-   **Claude Desktop** (`claude_desktop_config.json`) or any other client:
+> Extract to a normal user directory such as `C:\Tools\solidworks-mcp` or `D:\Desktop\solidworks-mcp`; do not run the EXE directly from inside DSH's restricted workspace, whose ACL may block local COM activation by pywin32.
 
-   ```json
-   {
-     "mcpServers": {
-       "solidworks": {
-         "command": "uvx",
-         "args": ["solidworks-mcp"]
-       }
-     }
-   }
-   ```
+---
 
-   It is also listed in the official
-   [MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=io.github.hjbaard/solidworks-mcp)
-   as `io.github.hjbaard/solidworks-mcp`.
+## 3. Get the source and build artifacts
 
-4. Ask for a part, for example:
+This is a pure Python package. Its Python build artifacts are a **wheel (`.whl`) and source distribution (`.tar.gz`)**; the standalone Windows portable EXE is built separately (see section 2.1).
 
-   > Design a 100 × 80 × 8 mm mounting plate with a Ø16 mm centre bore, four
-   > counterbored M5 holes 12 mm from the corners and R5 corners. Check the
-   > volume against your own calculation, then export a fine STL.
-
-## Guidelines for agents
-
-The server hands every MCP client short modelling guidelines when it connects
-(conventions, verify each step, known pitfalls). The full guide is the resource
-`solidworks://guide`: recipes for holes, ribs, threads and assemblies, 3D-print
-advice, and how to reverse-engineer a part from a mesh (STL/3MF). The same text
-is in [`src/solidworks_mcp/guide.md`](https://github.com/hjbaard/SolidWorks-MCP/blob/main/src/solidworks_mcp/guide.md).
-
-## Requirements and compatibility
-
-- Windows, with SolidWorks installed, licensed and **running**.
-- Python 3.11+ (uv fetches one if needed).
-- A **Y-up part template**, SolidWorks' standard. Since SOLIDWORKS 2025 new
-  parts can also be Z-up; the tools build in the Y-up frame and refuse a Z-up
-  part with a message that says so. Choosing Y-up in the New Document dialog
-  is not used for parts made through the API: make a Y-up part, save it as a
-  `.prtdot`, and set that file as the part template under Tools > Options >
-  System Options > Default Templates.
-- **SOLIDWORKS 2020 or newer.** Users confirmed all selftest checks on
-  SOLIDWORKS 2020 (SP5), 2025, 2026 and 2027, in English, German, French,
-  Italian, Russian and Chinese; 2024 SP5 passed all but the material check,
-  since fixed. The full test suite runs on SOLIDWORKS 2027 SP0 (3DEXPERIENCE
-  R2027x), and ran on 2026 up to 0.21.0.
-
-  > **This fork adds SOLIDWORKS 2019 (major 27) support** for the modelling and
-  > assembly tools, plus configurations and custom properties. The 371-test
-  > integration suite was validated on SOLIDWORKS 2019 SP5: two full runs each
-  > passed 365 of the 366 runnable tests and skipped the 5 Thread-Profiles tests;
-  > the one 2019-specific failure in each run was fixed and its suite re-ran
-  > green. See [Docs/SW2019.md](Docs/SW2019.md) for the verification matrix, API
-  > differences and known limits. The type library is read from the attached
-  > release, so no hard-coded 2026 signatures are used.
-  >
-  > FeatureWorks requires SOLIDWORKS Professional/Premium with the FeatureWorks add-in installed and
-  > licensed; `comtypes` is installed on Windows for early-bound FeatureWorks calls. On 2019 SP5,
-  > automatic recognition on STEP/Parasolid and interactive `Fillet` recognition are live-tested in
-  > `tests/test_featureworks.py` (3 passed), alongside feature-type mapping unit tests.
-
-  To check your installation, run this with SolidWorks open:
-
-  ```bash
-  uvx solidworks-mcp --selftest
-  ```
-
-  It builds a few small parts, compares each with a hand calculation and
-  closes them unsaved. Please paste its output in a
-  [compatibility report](https://github.com/hjbaard/SolidWorks-MCP/issues/new?template=compatibility.yml),
-  whether it worked or not.
-
-**Status: early (0.x).** It works end-to-end, but tool names and conventions
-may still change. See [CHANGELOG.md](https://github.com/hjbaard/SolidWorks-MCP/blob/main/CHANGELOG.md).
-
-## Troubleshooting
-
-- **Start with the selftest**: `uvx solidworks-mcp --selftest` shows your
-  SolidWorks release, language and templates, and which tool areas work. Add
-  its output to a [bug report](https://github.com/hjbaard/SolidWorks-MCP/issues/new?template=bug_report.yml).
-- **Drawings get slower and come out without dimensions, or SolidWorks
-  freezes, after many tool calls** — switch off *Enhanced graphics
-  performance* (Tools > Options > System Options > Performance) and restart
-  SolidWorks. With it on, `make_drawing` slowed from 8 to 16 s over a series
-  of calls and then placed 0 dimensions; with it off it stayed at 7 s.
-- **A sketch pops up SolidWorks' "Modify" / "input dimension value" dialog and
-  waits for a click** — the server switches that SolidWorks-wide option off as
-  soon as it attaches (`connect()`), before any sketch call, and keeps it off
-  for the whole unattended session. A clean server shutdown puts the user's
-  original setting back. `SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1` leaves it off
-  even after shutdown (use it when several servers share one SolidWorks); set
-  `SOLIDWORKS_MCP_RESTORE_DIM_INPUT=1` for the previous per-call restore
-  behaviour.
-- **"No running SolidWorks found" / connection fails** — SolidWorks must be
-  *running* before you start the server or run a script; it attaches to the active
-  instance via `GetActiveObject` and does not launch one.
-- **First call is slow or `EnsureModule` errors** — the first COM call generates the
-  makepy typelib wrappers under your temp `gen_py` folder. Let it finish; if it gets
-  into a bad state, delete the `gen_py` cache and retry. Early binding is mandatory on
-  this build (see [Architecture](#architecture)).
-- **A feature returns `{ok: false, error: ...}`** — that is by design: every tool
-  fails loud with a readable message rather than silently producing wrong
-  geometry. Read the message; it names the likely cause.
-- **FeatureWorks recognizes nothing / says it needs an imported body** — `recognize_features`
-  works on an imported/dumb body (`BaseBody`), not on a parametric model built with `add_box`.
-  Open a STEP/IGES/Parasolid with `open_part` (which now imports with 3D Interconnect off) and
-  call it again. If FeatureWorks was left in an intermediate state after an earlier tool was
-  interrupted, reopen the part or restart SOLIDWORKS before retrying. Interactive recognition
-  uses `faces=[...]` from `list_faces`; `HoleWzd`, `Fillet`, `Chamfer` and `Boss` are verified on
-  2019 SP5. FeatureWorks loads `comtypes` lazily; reinstall project dependencies if it is missing.
-- **The full test suite runs on SOLIDWORKS 2027 (3DEXPERIENCE R2027x).** On other
-  builds the verified enum values or method signatures may differ — re-run
-  `scripts/introspect_api.py` to inspect your installed typelib.
-- **`uvx` fails to download behind a company network** that inspects TLS
-  (certificate errors) — start it with `uvx --system-certs solidworks-mcp`, so
-  it uses the certificates Windows trusts.
-
-## Development
-
-Clone the repository, then install it editable into a venv:
+### 3.1 Clone the GitHub main branch
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .[dev]
+git clone https://github.com/fcf147/SolidWorks-MCP.git
+cd SolidWorks-MCP
+git checkout main
 ```
 
-To run the MCP server from this checkout instead of via uvx, point your client
-at the venv's Python:
+AtomGit mirror: `https://atomgit.com/summerwindow741/SolidWorks-MCP.git`. If you already have a local checkout, just enter that directory.
+
+### 3.2 Set up the environment and install development dependencies
+
+```powershell
+cd C:\path\to\SolidWorks-MCP
+uv venv .venv --python 3.11
+uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
+```
+
+Notes:
+
+- Windows dependencies in `pyproject.toml` are `pywin32`, `comtypes` (needed for FeatureWorks early binding) and `mcp>=1.26,<2`. On Linux you can run the unit tests, but COM calls fail.
+- You can also use plain `python -m venv .venv`, then `.\.venv\Scripts\python.exe -m pip install -e ".[dev]"`.
+- If downloads are slow or need a proxy, set `HTTP_PROXY` / `HTTPS_PROXY`, for example `$env:HTTPS_PROXY = "http://127.0.0.1:7897"` (adjust the port).
+
+### 3.3 Build the wheel and sdist
+
+```powershell
+uv build --out-dir dist
+```
+
+On success, `dist\` contains files such as:
+
+```text
+dist\solidworks_mcp-0.24.0+sw2019.2024.2-py3-none-any.whl
+dist\solidworks_mcp-0.24.0+sw2019.2024.2.tar.gz
+```
+
+- The wheel is a pure-Python `py3-none-any` package; installing it on Windows pulls `pywin32`, `comtypes` and `mcp`.
+- `dist/` is ignored by `.gitignore`, so build artifacts are not committed by accident.
+- `python -m build` works too (install `build` first).
+
+### 3.4 Install the built artifacts
+
+Option A (recommended, install into the project venv):
+
+```powershell
+uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mcp-0.24.0+sw2019.2024.2-py3-none-any.whl"
+```
+
+Option B (plain pip):
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install --force-reinstall "dist\solidworks_mcp-0.24.0+sw2019.2024.2-py3-none-any.whl"
+```
+
+Verify the version and command:
+
+```powershell
+.\.venv\Scripts\python.exe -c "import solidworks_mcp; print(solidworks_mcp.__version__)"
+.\.venv\Scripts\solidworks-mcp.exe --help
+```
+
+Expected version: `0.24.0+sw2019.2024.2`.
+
+> **Note:** do not run `uvx solidworks-mcp` expecting this fork — that downloads the upstream PyPI package and does not include the 2019/FeatureWorks changes here. Use this repository's source or wheel.
+
+### 3.5 Version synchronization rules (for future releases)
+
+Keep these locations in sync (`tests/test_packaging.py` checks them):
+
+1. `[project] version` in `pyproject.toml`
+2. `__version__` in `src/solidworks_mcp/__init__.py`
+3. `version` and `packages[0].version` in `server.json`
+
+Then run:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests\test_packaging.py -q
+uv build --out-dir dist
+```
+
+### 3.6 One-click cross-client installation: Agent plugin (DSH / WorkBuddy / CodeBuddy / OpenCode etc.)
+
+The repository ships a cross-client installer and reusable Agent Skill under [`integrations/agent-plugin/`](integrations/agent-plugin/README.md). It can:
+
+- Create an isolated runtime at `%LOCALAPPDATA%\solidworks-mcp\venv` and install this repository's 2019/2024-compatible MCP (not the upstream PyPI package);
+- Generate a DSH MCP Connection Bundle loadable through **Plugins → Add plugin** (110 tools, loaded on demand instead of filling the context at once);
+- Write MCP config for **WorkBuddy / CodeBuddy / OpenCode / Claude Desktop / Cursor**: keeps other servers, backs up before editing, is idempotent and does not overwrite conflicting entries by default;
+- With optional `--with-skills`, copy the Agent installation skill into the WorkBuddy/CodeBuddy/OpenCode global skill directories so an agent can install and troubleshoot it.
+
+Inspect status and preview before installing:
+
+```powershell
+python integrations\agent-plugin\install.py status
+python integrations\agent-plugin\install.py install --client auto --dry-run
+python integrations\agent-plugin\install.py install --client auto
+```
+
+`--client auto` registers detected clients and always generates the DSH bundle (default `%LOCALAPPDATA%\solidworks-mcp\dsh-solidworks-mcp`). In DSH, load that folder via **Plugins → Add plugin**, or let the DSH agent install it with `plugin_manager` `install_bundle`. Then call `mcp__solidworks__load_tools`, followed by `mcp__solidworks__get_status` to verify.
+
+For all options (project scope `--scope project`, `--wheel`, `--force`, `--no-install`, `unregister --remove-runtime`, etc.) and per-client paths, see the [Agent plugin README](integrations/agent-plugin/README.md).
+
+---
+
+## 4. Use in MCP clients
+
+### 4.1 Run directly from source (recommended for development/debugging)
+
+No wheel build is needed; install editable and register:
+
+```powershell
+uv venv .venv --python 3.11
+uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
+```
+
+MCP client JSON config (replace paths with your own):
 
 ```json
 {
   "mcpServers": {
     "solidworks": {
-      "command": "C:\\path\\to\\SolidWorks-MCP\\.venv\\Scripts\\python.exe",
-      "args": ["-m", "solidworks_mcp.server"]
+      "command": "D:\\path\\to\\SolidWorks-MCP\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "solidworks_mcp.server"],
+      "env": {
+        "PYTHONIOENCODING": "utf-8"
+      }
     }
   }
 }
 ```
 
-### Run the verification scripts
+Or use the venv console script (either form works):
 
-With SolidWorks open:
+```json
+{
+  "mcpServers": {
+    "solidworks": {
+      "command": "D:\\path\\to\\SolidWorks-MCP\\.venv\\Scripts\\solidworks-mcp.exe",
+      "args": []
+    }
+  }
+}
+```
+
+### 4.2 Register with different clients
+
+**Claude Code:**
 
 ```powershell
-.\.venv\Scripts\python.exe scripts\probe_connection.py     # M0
-.\.venv\Scripts\python.exe scripts\m1_block.py             # M1
-.\.venv\Scripts\python.exe scripts\m2_parametric.py        # M2
-.\.venv\Scripts\python.exe scripts\test_mcp_server.py      # M3 (full MCP loop over stdio)
-.\.venv\Scripts\python.exe scripts\m5_demo_bracket.py      # M5 (3D-print bracket, every step verified)
+claude mcp add solidworks -- "D:\path\to\SolidWorks-MCP\.venv\Scripts\python.exe" -m solidworks_mcp.server
 ```
 
-`scripts/introspect_api.py` regenerates/inspects the installed typelib and prints
-verified enum values — run it if SolidWorks is upgraded and signatures change.
+**Claude Desktop:** edit `%APPDATA%\Claude\claude_desktop_config.json`, add the `mcpServers` entry above, then fully quit and reopen Claude Desktop.
 
-### Tests
+**Cursor / Cherry Studio / other clients:** add a **stdio** server in MCP settings, command = the venv `python.exe`, arguments = `-m solidworks_mcp.server`, optional working directory = repository root. For URL-capable clients, use the Streamable HTTP endpoint from [2.1](#21-windows-portable-release-no-python-installation) instead.
+
+After configuration:
+
+1. Start SOLIDWORKS and keep its main window running with no modal dialog;
+2. Start or restart the MCP client (it reads MCP config only at startup);
+3. Confirm the `solidworks` server is connected and call `get_status` first.
+
+### 4.3 Self-test and verification
+
+With SOLIDWORKS running:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest                 # all tests
-.\.venv\Scripts\python.exe -m pytest -m "not solidworks"   # fast unit layer, no SolidWorks
+.\.venv\Scripts\python.exe -m solidworks_mcp.server --selftest
 ```
 
-Two layers: **pure unit tests** (units, selector/direction parsing, polygon
-cleaning, the component-placement maths, and that every MCP tool forwards its
-arguments to the right session method) run anywhere; **integration tests**
-(`solidworks` marker) drive a running SolidWorks and verify each feature's
-volume — or each component's placement — against a hand calc. They auto-skip if
-SolidWorks isn't reachable.
+The self-test creates a few small parts, compares measured volumes with hand calculations and closes the documents. Expected:
 
-## Tools
+- SOLIDWORKS 2019 SP5 Chinese: `14 of 14 checks passed, 1 skipped` (thread check skipped without optional Thread Profiles), exit code 0;
+- If FeatureWorks is missing or unlicensed, FeatureWorks tools are unavailable or their integration tests are skipped;
+- `get_status` reports the SOLIDWORKS version, server version and active document.
 
-The server speaks MCP over **stdio**.
+You can also run the static API check on a development machine (no new SOLIDWORKS session needed):
 
-### Part tools
-
-| Tool | Purpose |
-|---|---|
-| `get_status` | Is SolidWorks reachable? revision, server version, active/current part |
-| `new_part` | Create a new empty part (becomes current) |
-| `add_box(width_mm, height_mm, depth_mm, name)` | Sketch rectangle + extrude; returns mass properties |
-| `add_cylinder(diameter_mm, height_mm, name)` | Cylinder by revolving a profile 360° about an axis (Y axis) |
-| `add_disc(diameter_mm, thickness_mm, name, x_mm, y_mm)` | Disc/puck/flange: circle extruded along +Z, centred at (x, y) (holes/patterns compose) |
-| `add_cone(bottom_diameter_mm, top_diameter_mm, height_mm, name)` | Cone/frustum by revolve (top Ø = 0 → full cone) |
-| `add_revolved_profile(profile_mm, angle_deg, name, corner_radii_mm, axis_mm)` | Revolve any closed `(radius, height)` profile about the Y axis (shafts, vases, rings), or `[x, y]` points about any line `axis_mm` on the Front plane; `corner_radii_mm` rounds its edges |
-| `add_swept_pipe(path_mm, diameter_mm, bend_radius_mm, name, smooth)` | Sweep a round profile along a 2D path with rounded bends (pipes, tubes, rods), or along a spline through the points with `smooth=True` |
-| `add_swept_profile(profile_mm, path_mm, bend_radius_mm, name, corner_radii_mm)` | Sweep any closed cross-section along a 2D path (rails, gaskets, trim, channels); `corner_radii_mm` rounds the cross-section |
-| `add_lofted_solid(profiles_mm, heights_mm, name)` | Loft/blend 2+ polygon or round profiles on stacked parallel planes (transitions, adapters, a leg thick at the knee) |
-| `loft_sketches(sketches, name)` | Loft through 2+ closed sketches on any planes, in order, so a loft runs in any direction |
-| `add_rib(start_mm, end_mm, toward_mm, thickness_mm, z_mm, name)` | Straight rib / gusset in a plane parallel to Front at `z_mm`, grown toward `toward_mm` until it meets the part (L-bracket gussets) |
-| `add_extruded_profile(points_mm, depth_mm, name, corner_radii_mm, rotate_deg, about_mm, draft_deg, merge)` | Extrude any closed polygon `[[x,y],…]` (brackets, sections); `corner_radii_mm` rounds its corners with real sketch fillets, each radius a dimension; `rotate_deg` turns it about a pivot; `draft_deg` tapers its walls; `merge=False` keeps a separate body |
-| `add_plane(base, offset_mm, angle_deg, about, name)` | A reference plane offset from a plane, or turned about a model axis; its offset or angle a dimension; gives its origin and axes |
-| `add_extruded_profile_on_plane(points_mm, plane, depth_mm, reverse, name, corner_radii_mm, draft_deg, merge)` | Extrude a polygon drawn on any plane (3D points on it), merged with the part |
-| `list_bodies()` | The part's solid bodies: name, volume, bounding box |
-| `combine_bodies(operation, main, tools, name)` | Add, subtract or intersect bodies of the part (`add` / `subtract` / `common`) |
-| `split_body(plane, name)` | Split the part into two bodies along a plane |
-| `add_extruded_spline(points_mm, depth_mm, name)` | Extrude a smooth closed spline through points (free-form/organic outlines) |
-| `add_hole(diameter_mm, x_mm, y_mm, name)` | Cut a circular through-hole at (x, y) through the depth axis |
-| `add_counterbore_hole(clearance_diameter_mm, cbore_diameter_mm, cbore_depth_mm, x_mm, y_mm, name)` | Counterbored screw hole (flush cap-head / heat-set insert) on +Z |
-| `add_thread(size, x_mm, y_mm, z_mm, length_mm, internal, name)` | Real, printable ISO metric thread (e.g. `M10x1.5`) from a rod's end edge or a hole's mouth, via SolidWorks' Thread feature; the size is checked against the thread profiles. Internal: drill the basic minor diameter first (M10x1.5 → Ø8.376) |
-| `add_hole_on_face(diameter_mm, face, x_mm, y_mm, z_mm, depth_mm, name)` | Round hole on ANY planar face at a 3D point, through or blind (side holes, heat-set insert holes); the face through the point is used |
-| `add_hole_wizard(kind, size, face, x_mm, y_mm, z_mm, depth_mm, fit, thread, name)` | ISO hole from SolidWorks' Hole Wizard tables: clearance (ISO 273 fits), counterbore, countersink or tapped; `thread="modeled"` cuts a real, printable thread |
-| `add_boss_on_face(diameter_mm, face, x_mm, y_mm, z_mm, height_mm, name)` | Round boss (standoff, peg) grown out of ANY planar face |
-| `add_extruded_profile_on_face(points_mm, face, depth_mm, name, corner_radii_mm)` | Polygon pad/ledge grown out of ANY planar face (3D points on the face) |
-| `add_text_on_face(text, face, x_mm, y_mm, z_mm, height_mm, depth_mm, emboss, font, name)` | Engrave text into ANY planar face, or emboss it: labels, version numbers; the position is two dimensions |
-| `cut_profile(points_mm, depth_mm, name, corner_radii_mm, rotate_deg, about_mm)` | Cut a polygon pocket/slot from the +Z face (blind or through), optionally turned about a pivot |
-| `cut_profile_on_face(points_mm, face, depth_mm, name, corner_radii_mm)` | Cut a polygon pocket on ANY face (3D points on the face) |
-| `cut_profile_through_plane(points_mm, plane, depth_mm, name, corner_radii_mm)` | Cut a polygon drawn on the Front/Top/Right plane or a plane by name, through all both ways or `depth_mm` centred on the plane (wedges, side windows, symmetric recesses); `keep_inside` keeps the profile instead, so two views make a 3D shape |
-| `cut_offset_pocket(face, x_mm, y_mm, z_mm, rim_mm, depth_mm, name)` | Pocket a face leaving a rim along its outline (I-beam web, tray, frame); rim and depth are dimensions |
-| `cut_slot(length_mm, width_mm, x_mm, y_mm, angle_deg, depth_mm, name)` | Cut a straight slotted hole (obround) on the +Z face at any angle |
-| `add_extruded_slot(start_mm, end_mm, width_mm, depth_mm, name)` | Extrude a stadium (rounded tab, lug, link) between two points, the round ends centred on them |
-| `add_fillet(radius_mm, edges, name, radii_at_mm, skip_shorter_mm)` | Round edges (`edges`: `all`, axis `x`/`y`/`z`, a face outline `"+z:outline"`, one feature's edges `"feature:Boss"`, or indices `"2,5"`); `radii_at_mm` varies the radius from end to end; a refusal names the edges that do not fit |
-| `add_full_round(face, x_mm, y_mm, z_mm, name)` | Round a rib's top off completely between its two closest opposite sides |
-| `add_chamfer(distance_mm, edges, name)` | Chamfer edges at 45° (`edges`: `all`, axis, a face outline, a feature's edges, or indices) |
-| `add_shell(thickness_mm, open_face)` | Hollow to a wall thickness; open a face (`+z`/…, `#5`), several (`["+z", "#5"]`) or `none` |
-| `add_linear_pattern(count, spacing_mm, direction, feature_name)` | Repeat a feature N times along `+x`/`-x`/… |
-| `add_circular_pattern(count, center_x_mm, center_y_mm, feature_name)` | Repeat a feature N times around an axis (bolt circle) |
-| `add_mirror(plane, offset_mm, features, name)` | Mirror features (copies follow their seeds) or the whole body about the Front/Top/Right plane, or a plane by name, moved `offset_mm`; fails when a copy would land outside the part |
-| `set_dimension(dimension_name, value_mm)` | Change a named driving dim (e.g. `D1@BlockExtrude`, or any name a tool returned in `dimensions`), rebuild, remeasure; an angle in degrees |
-| `set_equation(equation)` | Add a global equation or variable linking dims (e.g. `"W" = 40`, then `"width@Sketch1" = "W"`), or replace the one that sets the same name; names the features that fail to rebuild |
-| `set_equations(equations)` | Add or replace a list of equations with one rebuild |
-| `list_equations` / `delete_equation(equation)` | List the equations (value, global, broken) / delete one by name or index |
-| `list_configurations` | The active configuration and every configuration (name, comment, description, derived flag) of the current part or assembly |
-| `add_configuration(name, comment, parent, description)` | Add an independent configuration, or derive one from `parent`; the previously active configuration stays active |
-| `activate_configuration(name)` | Make a configuration active; later `set_dimension`/`set_equation` calls and mass measurements use it; switching back restores the other variant's values |
-| `delete_configuration(name)` | Delete a configuration that is not active |
-| `list_custom_properties(configuration)` | Document-level custom properties by default, or one configuration's: name, type, value and resolved value |
-| `set_custom_property(name, value, property_type, configuration, overwrite)` | Set a `text`, `number`, `double`, `yesno` or `date` property on the document or one configuration; `overwrite=False` refuses an existing name |
-| `delete_custom_property(name, configuration)` | Delete a custom property from the document or one configuration |
-| `slice_mesh(path, axis, heights_mm, frame)` | Cross-sections of an STL/3MF mesh as polygon loops, ready to use as profiles; needs no SolidWorks |
-| `compare_with_mesh(path, axis, heights_mm, frame, offset_mm)` | Compare the part's cross-sections with a reference mesh (area and extent differences) |
-| `read_sketch(name)` | A sketch read back in model coordinates: lines, arcs, circles, splines, its dimensions, fully defined or not |
-| `add_sketch(plane, start_mm, segments, name)` | Sketch an outline of lines, arcs and splines on any plane, fully defined: tangent where it flows, dimensioned from the origin |
-| `extrude_sketch(sketch, depth_mm, reverse, name, up_to)` / `cut_sketch(sketch, depth_mm, reverse, name)` | Build on an existing sketch by name (one a person drew): extrude it blind or up to the next face, or cut it blind or through all |
-| `list_dimensions(contains)` | Every dimension in the part, or those whose name or feature holds `contains`: name (for `set_dimension`), feature, value, unit |
-| `list_features()` | The part's history in tree order (name, type, suppressed); flags features that fail to rebuild and sketches that are not fully defined |
-| `delete_feature(name, with_children, with_equations)` | Undo a step: delete a feature with its sketch; refuses (and names them) while other features depend on it, unless `with_children`; names the equations it breaks, or deletes them with `with_equations` |
-| `suppress_feature(name, suppress)` | Take a feature out but keep it and its dimensions (try a variant); `suppress=False` brings it back with its dependents |
-| `set_material(name, database, density_kg_m3)` | Assign a material (e.g. `6061 Alloy`) so mass/density are real; one SolidWorks lacks (e.g. `TPU`) comes with its density |
-| `rebuild(top_only)` | Force rebuild, report errors |
-| `get_mass_properties` | Volume, mass, density, surface area, centre of mass, bounding box |
-| `get_bounding_box` | Tight part bounding box (min/max/size, mm) |
-| `list_faces(component)` / `list_edges(face, feature, within_mm, min_length_mm)` | Inspect faces (normal/area/centre; a cylinder's axis, radius and centre, also of a component in an assembly) and edges (type/length/ends/axis) by index, narrowed to a face, a feature, a box or a length |
-| `check_printability(up, overhang_deg, min_wall_mm)` | For a print direction: overhanging faces (area, worst lean, centre), islands and edge stretches that start in the air, bed contact, height; with `min_wall_mm` the walls thinner than that |
-| `export(path, file_format, quality, deviation_mm, angle_deg, per_component)` | STEP/STL/IGES/Parasolid/3MF (silent; verifies file). STL/3MF tessellation: `quality` `coarse`/`fine`, or explicit `deviation_mm`+`angle_deg`; an assembly's STL as one file or one per component |
-| `screenshot(path, view, zoom_mm, show_planes, from_dir)` | PNG/JPG/TIF from a standard view (`iso`, `front`, `top`, …) or any direction, zoomed to fit or onto a region; planes and axes left out unless asked for |
-| `make_drawing(path)` | 2D drawing as PDF or editable `.slddrw`: front, top, right (first angle) and isometric views on A4 with the model's own dimensions, each once |
-| `save_part(path)` / `open_part(path)` | Save to / open a native `.sldprt`; `open_part` also imports STEP, IGES and Parasolid files as a part to build on |
-| `close_part(save)` | Close the current part or assembly; without one, SolidWorks' active document if it is saved |
-| `list_documents` / `activate_document(title)` | The open documents (path, type, unsaved changes) / make one current again, also one never saved |
-
-### Assembly tools
-
-| Tool | Purpose |
-|---|---|
-| `new_assembly` | Create a new empty assembly (becomes the current document) |
-| `open_assembly(path)` / `save_assembly(path)` | Open / save a native `.sldasm`; `open_assembly` also imports STEP, IGES and Parasolid assemblies, parts as components in place |
-| `insert_component(path, x_mm, y_mm, z_mm, fixed, configuration)` | Insert a part, or a `.sldasm` as a sub-assembly, with its **origin** at (x, y, z), optionally in a named configuration; the first component is fixed by default; `list_components` reports each component's configuration |
-| `list_components` | Name, path, fixed, position, rotation and bounding box of every component (its own extent, also when turned), and the mates with their dimensions and errors |
-| `delete_component(component)` | Remove a component from the assembly, with its mates |
-| `replace_component(name, path, reattach_mates)` | Put another file in a component's place, keeping its position and, where they find their faces, its mates |
-| `set_component_transform(name, x_mm, y_mm, z_mm, rx_deg, ry_deg, rz_deg)` | Move/rotate a component; the transform is read back and verified |
-| `add_mate(comp_a, face_a, comp_b, face_b, mate_type, distance_mm, angle_deg, flip)` | Mate two faces (by direction, or `#index` from `list_faces`): `coincident`, `distance`, `parallel`, `perpendicular`, `angle`, or `concentric` between cylinders — measured back afterwards; a refused mate is removed. A distance or angle mate returns its dimension: a joint angle as one number |
-| `check_motion(dimension_name, values, distances)` | Step a joint through its range: overlapping pairs and chosen distances per step, the smallest distance and where it occurs, the components that moved |
-| `swept_region(component, dimension, values, heights_mm, axis, margin_mm, tolerance_mm, frame)` | What a component covers in a plane over a joint's range: its outline, with a margin, in the coordinates of the part to cut from |
-| `delete_mate(name)` / `suppress_mate(name, suppress)` | Delete a mate, or suppress it (and bring it back) |
-| `check_interference` | Component pairs whose solids overlap, with the volume in mm³ (touching faces don't count) |
-| `measure_distance(component_a, component_b, point_mm, axis_mm)` | Smallest distance between two components, to a point (with the nearest point, and whether the point is in the material), or to an axis |
-| `get_assembly_bounding_box` | Tight bounding box of the whole assembly (min/max/size, mm) |
-
-`export` and `screenshot` work on assemblies too.
-
-Faces are selected by direction in the component's **own** frame (`+x`, `-z`, …),
-so a selector keeps meaning the same face however the component is turned. Add
-`:inner` (e.g. `+y:inner`) for the cavity side of a hollow part — the inside of a
-room wall instead of its outer skin.
-
-All linear dimensions are **millimetres**; the server converts to/from the
-SolidWorks-internal metre/radian units at the boundary.
-
-### FeatureWorks tools (feature recognition)
-
-FeatureWorks recognizes an imported/dumb solid body and rebuilds editable SolidWorks features.
-`open_part` imports STEP/IGES/Parasolid with 3D Interconnect off so the body is a
-FeatureWorks-recognisable `BaseBody`. FeatureWorks must be installed and licensed.
-
-| Tool | Purpose |
-|---|---|
-| `recognize_features(options, create, creation_options, advanced_options, performance_options)` | Automatic recognition (default six standard groups: extrudes, volume, revolves, holes, fillets_chamfers, ribs; also `base_flange`, `sketched_bend`, `auto_edge_flange`, `auto_hem_flange`, `all`, `sheet_metal`). With `create=True` (default) immediately calls `CreateFeatures` and returns `recognized`, `new_features`, `feature_count`, `dimension_count`, and before/after volume with `volume_preserved`. `create=False` stages the recognised features for `create_recognized_features`. Options are names, comma-separated strings or raw bit masks. |
-| `recognize_feature_interactive(feature_type, faces, options, create, ...)` | Recognise one feature from face index(es) in `list_faces()` (or the current SolidWorks selection when `faces` is omitted). Friendly aliases map to FeatureWorks identifiers: `Boss`/`Boss Extrude`, `Cut`, `Revolution`, `RevCut`, `Fillet`, `Chamfer`, `HoleWzd`/`Hole`, `VarFillet`, `Draft`, `Shell`, `Sweep`, `SweepCut`, `Blend`, `Thicken`. `options`: `chain` (bit 1), `normal_to_sketch` (bit 2). Default `create=True`; `create=False` stages the feature. |
-| `create_recognized_features(creation_options)` | Create features previously recognised with `create=False`. `creation_options`: `add_constraints`, `allow_failed`. Recommended only for staged workflows; the atomic default of the recognition tools avoids leaving FeatureWorks intermediate state between calls. |
-
-Verified live on SOLIDWORKS 2019 SP5: automatic recognition on STEP and `.x_t` (preserves volume and
-creates an `Extrusion` feature), interactive `Fillet`, `Chamfer`, `HoleWzd` and `Boss`; staged
-automatic recognition followed by `create_recognized_features`. The API does not expose FeatureWorks
-UI operations such as combining/re-recognizing features, pattern recognition, Local Recognition or
-Recognize Similar. `SetPerformanceOptions` and `SetAdvancedOptions` accept the documented masks but
-their Boolean return on 2019 is unreliable; the tool reports `settings.<name>.returned_true`.
-
-## Architecture
-
-```
-src/solidworks_mcp/
-  binding.py     early-binding plumbing (wrap raw dispatches in generated classes)
-  com_worker.py  one dedicated STA thread; all COM calls serialised through it
-  session.py     SolidWorks operations (must run on the COM thread)
-  server.py      FastMCP tools that delegate to session via the worker
-  constants.py   enum values read from the installed typelib (verified)
-  units.py       mm<->m, deg<->rad
-  errors.py      SolidWorksError -> agent-facing {ok:false,error}
+```powershell
+.\.venv\Scripts\python.exe scripts\check_sw2019_api.py --sw-dir "D:\Program Files\SOLIDWORKS Corp\SOLIDWORKS"
 ```
 
-Two non-obvious design decisions, both load-bearing:
+Historical 2019 SP5 result: `210 methods called, 0 missing, 0 bad arity` (checks both `sldworks.tlb` and `fworks\FWorks.tlb`).
 
-1. **Early binding is mandatory.** On this build `GetActiveObject` returns a
-   dispatch whose `GetTypeInfo()` fails, so `EnsureDispatch`/`CastTo` cannot infer
-   types and pure late binding breaks (`IModelDoc2.FirstFeature` →
-   `DISP_E_MEMBERNOTFOUND`). We generate makepy wrappers from the installed
-   typelib and wrap each raw dispatch in the right interface class; calls then go
-   by dispid via `InvokeTypes`, bypassing name resolution. See `binding.py`.
+---
 
-2. **A dedicated COM thread.** COM is STA and thread-affine. The MCP server runs
-   on asyncio, so all COM work is pinned to one worker thread (`com_worker.py`)
-   that handlers post to and await — actively enforcing the "one COM session,
-   single-threaded" rule that does not hold automatically in an async server.
+## 5. Using the MCP server
 
-## Status and roadmap
+### 5.1 Conventions
 
-Proven end-to-end against **SOLIDWORKS 2026 (3DEXPERIENCE R2026x)**:
+- **Length units:** all linear dimensions are **millimetres (mm)**; angles are degrees. The server converts to/from SOLIDWORKS internal units.
+- **Part templates:** must be Y-up; Z-up parts are rejected explicitly (2019 has no Z-up template).
+- **Every modelling call returns measurements:** volume, mass, bounding box, etc. Check each result against a hand calculation or target dimensions before continuing.
+- **Closing does not save:** `close_part` does not save; `export`, `save_part` or `save_assembly` first if you need to keep the result.
+- **Errors fail explicitly:** tools return `{ok: false, error: ...}` explaining the cause instead of silently producing wrong geometry.
+- **MCP transport:** stdio (client launches the process) or Streamable HTTP (`solidworks-mcp.exe --transport streamable-http`, default `http://127.0.0.1:8765/mcp`, optional Bearer token). Legacy clients can use SSE.
 
-| Milestone | What it proves | State |
-|---|---|---|
-| M0 | COM connection to a running SolidWorks | ✅ |
-| M1 | new part → sketch rectangle → extrude → mass properties (volume matches hand calc) | ✅ |
-| M2 | change a named dimension → rebuild → volume changes predictably | ✅ |
-| M3 | full agent loop via the MCP server: build → measure → correct → export STEP/STL + screenshot | ✅ |
-| M4 | revolve, sweep, loft, profiles, holes/pockets/counterbores, slots, fillet/chamfer, shell, patterns, equations, materials, save/open | 🚧 ongoing |
-| M5 | end-to-end 3D-print part: build a functional mounting bracket through the full loop → verify every dimension → export a fine STL ([scripts/m5_demo_bracket.py](https://github.com/hjbaard/SolidWorks-MCP/blob/main/scripts/m5_demo_bracket.py)) | ✅ |
-| M6 | assemblies: insert and position components, mate them, check interference — every placement and mate measured back ([tests/test_assembly.py](https://github.com/hjbaard/SolidWorks-MCP/blob/main/tests/test_assembly.py)) | ✅ |
+### 5.2 Natural-language examples
 
-See [Docs/PROGRESS.md](https://github.com/hjbaard/SolidWorks-MCP/blob/main/Docs/PROGRESS.md) for the detailed log and roadmap.
-Feedback and contributions are welcome.
+Just tell the AI:
 
-## Known limitations
+> Design a 100 × 80 × 8 mm mounting plate with a Ø16 mm central through hole, four M5 counterbored holes 12 mm from the edges and R5 corner fillets. Verify the volume against your hand calculation after every step, finally export a high-quality STL and save an editable SLDPRT file.
 
-- Geometry so far: **boxes**, **cylinders/cones** (revolve), **arbitrary
-  extruded profiles**, **holes**, **polygon pockets/slots** (`cut_profile`),
-  **fillets**, **chamfers**, **shells**, **linear + circular patterns** (bolt
-  circles); plus **equations**, **materials**, geometry **inspection**, and
-  **save/open** of `.sldprt`, **holes + pockets on any planar face**
-  (model→sketch transform), **round flanges** (disc + bore + bolt circle), and
-  **slotted holes** (`cut_slot`, obround at any angle — the first arc-based sketch),
-  **general revolves** (`add_revolved_profile`: any `(r,z)` profile → shafts,
-  vases, rings), **swept pipes/tubes** (`add_swept_pipe`: a round profile along
-  a rounded 2D path), and **lofts** (`add_lofted_solid`: blend stacked polygon
-  profiles → transitions/adapters), **free-form extrusions**
-  (`add_extruded_spline`: a smooth closed spline → organic/aesthetic outlines), and
-  **non-circular sweeps** (`add_swept_profile`: any cross-section along a path →
-  rails, gaskets, trim), and **mirrors** (`add_mirror`: features or the whole
-  body about a plane through the part).
-- Selection: plane walk, face-by-normal/direction (`_planar_face_by_normal`,
-  `+z`/…, with `:inner` for the cavity side of a hollow part), and edge selection
-  by axis **or explicit index** (`_select_edges`). `list_faces`/`list_edges` let
-  an agent inspect geometry before selecting.
-- Assemblies (M6): components, transforms, mates and interference detection.
-- Configurations and metadata (M7): independent or derived configurations with
-  their own dimension values, document-level and per-configuration custom
-  properties, and assembly components inserted in a chosen configuration.
-  Component patterns, in-context features and Simulation (FEA) are still out
-  of scope.
-- FeatureWorks (M8): automatic and interactive feature recognition on imported
-  STEP/IGES/Parasolid bodies, with staged or immediate feature creation. The
-  API supports features on imported bodies; FeatureWorks operations not exposed
-  by `IFeatureWorksApp` (combining, re-recognising, patterns, Local
-  Recognition, Recognize Similar, sheet-metal fixed-face clues) are not
-  available through MCP. Interactive feature names follow FeatureWorks'
-  internal identifiers; `Boss`, `Cut`, `Fillet`, `Chamfer`, `HoleWzd`,
-  `VarFillet`, `Draft`, `Shell`, `Sweep` are mapped, with `Boss`, `Fillet`,
-  `Chamfer` and `HoleWzd` verified on 2019 SP5. Imported parts are now always
-  loaded with 3D Interconnect off (so STEP/IGES arrive as editable BaseBody,
-  not MBimport); associative 3D Interconnect import is not offered.
+The AI should model, measure/verify, adjust, export and save in sequence.
+
+### 5.3 Example tool call sequences
+
+**Create and export a simple part:**
+
+```text
+get_status()
+new_part()
+add_box(width_mm=100, height_mm=80, depth_mm=8)
+add_fillet(radius_mm=5, edges="all")
+add_hole(diameter_mm=16, x_mm=0, y_mm=0)
+get_mass_properties()
+export("D:/exports/mounting_plate.step")
+export("D:/exports/mounting_plate.stl", quality="fine")
+save_part("D:/exports/mounting_plate.sldprt")
+```
+
+**Parametric edit:**
+
+```text
+list_dimensions()
+set_dimension("D1@BlockExtrude", 120)
+get_mass_properties()
+list_features()
+```
+
+**Configurations and custom properties:**
+
+```text
+add_configuration("Tall", parent="Default")
+activate_configuration("Tall")
+set_dimension("D1@BlockExtrude", 150)
+set_custom_property("PartNumber", "PN-2019-001")
+set_custom_property("MaterialNote", "6061-T6", configuration="Tall")
+list_configurations()
+list_custom_properties(configuration="Tall")
+```
+
+**Assembly:**
+
+```text
+new_assembly()
+insert_component("D:/exports/part_a.sldprt", x_mm=0, y_mm=0, z_mm=0)
+insert_component("D:/exports/part_b.sldprt", x_mm=50, y_mm=0, z_mm=0, configuration="Tall")
+add_mate(...)
+check_interference()
+get_assembly_bounding_box()
+save_assembly("D:/exports/assembly.sldasm")
+```
+
+### 5.4 FeatureWorks recognition workflow
+
+FeatureWorks tools recognize features only on **imported history-free bodies (BaseBody)**, not on parametric feature trees created by `add_box`. Typical flow:
+
+1. Import a neutral-format file (STEP/IGES/Parasolid); the server temporarily disables 3D Interconnect so the import becomes a `BaseBody`:
+
+   ```text
+   open_part("D:/models/supplier_part.step")
+   list_features()        # should show BaseBody/Imported
+   ```
+
+2. Recognize and create automatically (defaults to extrudes, volumes, revolves, holes, fillets/chamfers and ribs):
+
+   ```text
+   recognize_features()
+   ```
+
+   You can restrict types or add options:
+
+   ```text
+   recognize_features(options=["extrudes", "holes", "fillets_chamfers"])
+   recognize_features(options="sheet_metal")
+   recognize_features(options="all", creation_options=["add_constraints", "allow_failed"])
+   ```
+
+   The result includes `recognized`, `new_features`, `feature_count`, `dimension_count`, pre/post volumes and `volume_preserved` (boolean). Check `volume_preserved`, then inspect the rebuilt tree with `list_features` / `list_dimensions` / `set_dimension`.
+
+3. If automatic recognition misses something or is unsatisfactory, inspect face indices and use interactive recognition:
+
+   ```text
+   list_faces()
+   recognize_feature_interactive("Fillet", [6])      # recognize Fillet from a cylindrical fillet face
+   recognize_feature_interactive("Chamfer", [5])     # recognize Chamfer from a chamfer face
+   recognize_feature_interactive("HoleWzd", [6])     # recognize a hole from a cylindrical hole face
+   recognize_feature_interactive("Boss", [4])        # recognize an extruded boss from a planar face
+   ```
+
+   Optional `options=["chain"]` follows tangent edge chains; `options=["normal_to_sketch"]` sets direction. Live-verified on 2019 SP5: `Fillet`, `Chamfer`, `HoleWzd`, `Boss`; test other mapped types (`Cut`, `Revolution`, `RevCut`, `Draft`, `Shell`, `Sweep`, etc.) against your actual imports.
+
+4. To inspect an intermediate state first, use staged recognition and create later:
+
+   ```text
+   recognize_features(create=False)
+   create_recognized_features()
+   ```
+
+   Keeping the default `create=True` is recommended. FeatureWorks consumes/hides the imported body after recognition; abandoning midway or closing the document may leave an intermediate state — reopen/reimport the part or restart SOLIDWORKS.
+
+5. Advanced options (optional): `advanced_options=["wizard_holes"]` recognizes holes as Hole Wizard holes; `add_constraints` and `allow_failed` are also supported. Performance options: `performance_options=["skip_body_check"]` / `["skip_intrusion_check"]`. On 2019 the boolean return values of `SetAdvancedOptions` / `SetPerformanceOptions` are unreliable; the result's `settings` records `returned_true` truthfully without blocking recognition.
+
+**Notes:**
+
+- FeatureWorks requires an installed and licensed SOLIDWORKS Professional/Premium; missing files produce a clear installation hint.
+- With 3D Interconnect disabled for parsing, imported parts no longer retain associative updates to the original STEP.
+- The FeatureWorks COM API does not support the UI's merge/re-recognize, pattern recognition, local recognition, Recognize Similar or sheet-metal fixed-face clues.
+- On 2019, the first recognition after FeatureWorks is loaded may return 0/False; the tool internally retries once (a handled warm-up behavior).
+- **Batch field notes:** 105 parts of FeatureWorks auto-recognition, timeouts/restarts, volume verification, rollback strategy and grouping trade-offs are documented (in Chinese) in [Docs/MCP使用经验-FeatureWorks批量识别-2019SP5.md](Docs/MCP使用经验-FeatureWorks批量识别-2019SP5.md).
+
+---
+
+## 6. Environment variables and dialog behavior
+
+| Variable | Effect |
+|---|---|
+| (default) | `connect()` turns off SOLIDWORKS' "input dimension value" dialog (`swInputDimValOnCreate`) and keeps it off until the server exits; clean `shutdown()` restores the user's original setting |
+| `SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1` | Keep the dialog off even after the server exits (useful when several MCP servers share one SOLIDWORKS instance) |
+| `SOLIDWORKS_MCP_RESTORE_DIM_INPUT=1` | Restore the old per-call behavior |
+
+Set it in the MCP client's `env`, for example:
+
+```json
+"env": {
+  "PYTHONIOENCODING": "utf-8",
+  "SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF": "1"
+}
+```
+
+---
+
+## 7. MCP tool overview (110 tools)
+
+> Full parameters, return values and per-tool descriptions are available through MCP `tools/list`; the AI can also read the modelling guide via the `solidworks://guide` resource. All tools are listed by category below.
+
+### 7.1 Status, documents and base modelling (28)
+
+- `get_status`: check SOLIDWORKS version, server version and active document
+- `new_part`: create a new part
+- `add_box`: create a box
+- `add_extruded_profile`: extrude a 2D polygon
+- `add_extruded_spline`: extrude a closed spline
+- `add_disc`: create a disc/cylindrical flange
+- `add_cylinder`: create a cylinder by revolve
+- `add_cone`: create a cone/frustum by revolve
+- `add_revolved_profile`: revolve a closed profile
+- `add_swept_pipe`: sweep a round pipe along a path
+- `add_swept_profile`: sweep an arbitrary profile along a path
+- `add_lofted_solid`: loft through several closed profiles
+- `loft_sketches`: loft existing sketches
+- `cut_profile_through_plane`: cut a polygon on a reference plane
+- `add_plane`: create an offset or rotated reference plane
+- `add_extruded_profile_on_plane`: extrude a polygon on a reference plane
+- `list_bodies`: list solid bodies, volumes and bounding boxes
+- `combine_bodies`: combine solid bodies
+- `split_body`: split a body by a plane
+- `add_thread`: cut a real, printable ISO metric thread
+- `add_rib`: add a straight rib/gusset
+- `add_hole`: cut a round through hole along +Z
+- `add_counterbore_hole`: create a counterbored hole
+- `add_hole_on_face`: drill a hole on any planar face
+- `add_hole_wizard`: create an ISO hole with Hole Wizard
+- `add_boss_on_face`: create a round boss on any planar face
+- `add_extruded_profile_on_face`: create a polygonal boss on any planar face
+- `add_text_on_face`: engrave or emboss text on a face
+
+### 7.2 Sketches, detail features and editing (16)
+
+- `cut_profile`: cut a polygonal slot/pocket from the +Z face
+- `cut_profile_on_face`: cut a polygonal slot on any planar face
+- `cut_offset_pocket`: pocket with a rim left along the outline
+- `cut_slot`: cut a straight slot (obround)
+- `add_extruded_slot`: extrude a stadium lug/link
+- `extrude_sketch`: extrude an existing sketch by name
+- `add_sketch`: draw a fully defined sketch of lines, arcs and splines
+- `cut_sketch`: cut an existing sketch by name
+- `add_fillet`: round edges
+- `add_full_round`: full-round fillet
+- `add_chamfer`: chamfer edges
+- `add_linear_pattern`: linear pattern
+- `add_circular_pattern`: circular pattern
+- `add_mirror`: mirror features or bodies
+- `add_shell`: hollow the part
+- `set_dimension`: set a driving dimension, rebuild and remeasure
+
+### 7.3 Measurement, inspection, appearance and file operations (29)
+
+- `slice_mesh`: slice an STL/3MF mesh
+- `compare_with_mesh`: compare cross-sections with a reference mesh
+- `list_dimensions`: list all driving dimensions
+- `read_sketch`: read sketch geometry
+- `list_features`: list the feature tree
+- `delete_feature`: delete a feature and its sketch
+- `suppress_feature`: suppress/unsuppress a feature
+- `reorder_feature`: reorder features
+- `set_appearance`: set colour/transparency
+- `set_material`: set material
+- `set_equation` / `set_equations`: add or replace equations
+- `list_equations` / `delete_equation`: inspect/delete equations
+- `list_documents` / `activate_document`: list/activate open documents
+- `rebuild`: force a rebuild and report errors
+- `get_mass_properties`: volume, mass, surface area, centre of mass, bounding box
+- `get_bounding_box`: tight bounding box
+- `list_faces` / `list_edges`: list faces/edges (for selection and interactive recognition)
+- `check_printability`: 3D-printability check
+- `export`: export STEP/STL/IGES/Parasolid/3MF
+- `screenshot`: save a PNG/JPG/TIF screenshot
+- `make_drawing`: create a PDF or editable `.slddrw` drawing
+- `list_drawing_templates`: list installed drawing templates (including paper sizes)
+- `close_part` / `save_part` / `open_part`: close/save/open or import a part
+
+### 7.4 Configurations and custom properties (7)
+
+- `list_configurations`: list configurations
+- `add_configuration`: create an independent configuration or derive from a parent
+- `activate_configuration`: activate a configuration
+- `delete_configuration`: delete a non-active configuration
+- `list_custom_properties`: list document-level or configuration-level custom properties
+- `set_custom_property`: set a custom property (text/number/double/yesno/date)
+- `delete_custom_property`: delete a custom property
+
+### 7.5 Assemblies (27)
+
+- `new_assembly`: create a new assembly
+- `open_assembly`: open an assembly or import a STEP/IGES/Parasolid assembly
+- `save_assembly`: save as `.sldasm`
+- `insert_component`: insert a part or subassembly (optionally with a configuration)
+- `list_components`: list components, transforms and mates
+- `resolve_components`: load geometry of lightweight components (without changing pose/fixed state/mates)
+- `set_component_fixed_state`: batch fix/float top-level components by exact `Name2` (dry-run by default)
+- `list_mates`: structured, paginated top-level mate list (including endpoint components, persistent references and measured residuals)
+- `delete_mates` / `restore_deleted_mates`: safe batch deletion of top-level mates with in-memory snapshot rollback
+- `get_constraint_status`: per-component constraint status/remaining DOF, isolated components and under-constraint summary
+- `get_audit_log`: inspect the in-memory audit log of write operations
+- `query_mate_candidates`: world-space coincidence/concentric/orientation/distance candidates across components (read-only)
+- `plan_mates_for_current_pose`: read-only candidate plan and coverage gaps
+- `apply_mate_plan`: commit a reviewed plan or explicit mates while preserving pose (not saved by default)
+- `apply_mate_candidates`: apply reviewed mate candidates from `query_mate_candidates`
+- `replace_component`: replace a component
+- `set_component_transform`: move/rotate a component
+- `add_mate`: add a mate
+- `check_interference`: interference check
+- `measure_distance`: measure minimum distance between components
+- `check_motion`: step a joint through its range and check at each step
+- `swept_region`: compute the swept region of a moving component on a plane
+- `get_assembly_bounding_box`: assembly bounding box
+- `delete_mate` / `suppress_mate`: delete/suppress a mate
+- `delete_component`: delete a component and its mates
+
+### 7.6 FeatureWorks recognition (3)
+
+- `recognize_features`: automatically recognize and create features on an imported body
+- `recognize_feature_interactive`: interactively recognize one feature from selected faces
+- `create_recognized_features`: create staged recognized features
+
+---
+
+## 8. Troubleshooting
+
+- **"No running SolidWorks found" / connection failure:** start SOLIDWORKS first and make sure you are logged in; the server does not start SOLIDWORKS. COM requires Windows.
+- **"Modify / input dimension value" dialog during sketching:** by default it is turned off on connect. If it still appears, check whether SOLIDWORKS options were changed manually, or set `SOLIDWORKS_MCP_KEEP_DIM_INPUT_OFF=1` in the client env and restart the MCP server.
+- **FeatureWorks returns 0 or asks for an imported body:** make sure the document is a STEP/IGES/Parasolid import whose tree contains `BaseBody`, not a parametric model created by `add_box`; reopen with `open_part` (which disables 3D Interconnect). If a previous recognition was interrupted, restart SOLIDWORKS or reopen the document.
+- **FeatureWorks says not installed / no license:** confirm in SOLIDWORKS Installation Manager that FeatureWorks is installed and licensed; this fork only talks to COM and cannot bypass licensing.
+- **"InsertSketch gave no active sketch" / cannot model after import:** fixed for the 2019 hidden-import-document issue; update to this repository's latest `main` and reinstall the build artifact.
+- **Drawing generation is slow or has no dimensions:** in SOLIDWORKS System Options → Performance, try turning off enhanced graphics performance, restart SOLIDWORKS and retry; this fork also retries failed annotation imports.
+- **Thread tool reports missing Thread Profiles:** install the optional Thread Profiles library and configure it under Options → File Locations → Thread Profiles; without it the related tests/selftest SKIP rather than fail the build.
+- **`uv build` / `uv pip install` download failure:** check network/proxy; set `HTTP_PROXY` / `HTTPS_PROXY` in PowerShell, or download the wheel and install offline.
+- **Code changed but the MCP client still runs an old version:** reinstall with `uv pip install ... --reinstall` (or rebuild the wheel and install it), then restart the MCP client; clients cache the subprocess.
+- **New assembly tools do not appear in the tool list:** this repo is installed editable; restart the MCP server process so the client refreshes its tool list — re-installing dependencies is not required.
+- **High SOLIDWORKS memory use after a long session:** save your work and restart SOLIDWORKS, never during a tool call (the COM connection would drop).
+
+---
+
+## 9. Tests and development
+
+```powershell
+# Fast unit layer: no SOLIDWORKS needed
+.\.venv\Scripts\python.exe -m pytest -m "not solidworks" -q
+
+# Selected live tests (need running SOLIDWORKS)
+.\.venv\Scripts\python.exe -m pytest -m solidworks tests\test_featureworks.py -q
+.\.venv\Scripts\python.exe -m pytest -m solidworks tests\test_import.py -q
+
+# Static API compatibility check
+.\.venv\Scripts\python.exe scripts\check_sw2019_api.py --sw-dir "D:\Program Files\SOLIDWORKS Corp\SOLIDWORKS"
+```
+
+Historical 2019 SP5 live verification:
+
+- Fast unit tests: 437 passed (374 deselected)
+- FeatureWorks options unit tests: 7 passed
+- FeatureWorks live integration: 3 passed (STEP auto recognition, interactive fillet, staged create; all checked volume preservation)
+- Import integration tests: 6 passed
+- Static API check: 210 calls, 0 missing, 0 bad arity
+- Self-test: 14/14 checks passed, 1 skipped (Thread Profiles missing)
+
+Current 2024 SP5 / release verification (details in [Docs/SW2024-test-report.txt](Docs/SW2024-test-report.txt)):
+
+- SOLIDWORKS 2024 SP5 live `--selftest`: 15/15 passed
+- Offline regression: 481 passed (`python -m pytest -q -m "not solidworks"`)
+- Streamable HTTP / Bearer auth / 110-tool list / live `get_status` verified
+- Windows portable ZIP executable: live selftest 15/15, both stdio and HTTP modes passed
+
+The full suite contains many real SOLIDWORKS operations and is slow; for day-to-day changes run the fast unit layer and targeted live tests for the affected module rather than repeatedly running everything. Full historical records: [Docs/SW2019-test-report.txt](Docs/SW2019-test-report.txt).
+
+---
+
+## 10. Contributing and license
+
+- GitHub repository and releases: [fcf147/SolidWorks-MCP](https://github.com/fcf147/SolidWorks-MCP)
+- AtomGit mirror: [summerwindow741/SolidWorks-MCP](https://atomgit.com/summerwindow741/SolidWorks-MCP)
+- Upstream repository: [hjbaard/SolidWorks-MCP](https://github.com/hjbaard/SolidWorks-MCP)
+- Fork changes, verification scope and known limitations: [FORK_NOTES.md](FORK_NOTES.md), [Docs/SW2019.md](Docs/SW2019.md)
+- License: MIT (see [LICENSE](LICENSE))
+
+When reporting an issue, include: SOLIDWORKS version and UI language, Python version, release artifact version, exact tool name, full error output and reproduction steps. For FeatureWorks issues, say whether the add-in is installed and licensed.
