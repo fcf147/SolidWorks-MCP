@@ -3,6 +3,26 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.24.0+sw2019.2024.2] — 2026-12-31
+
+Distribution and remote MCP transport.
+
+### Added
+- `--transport streamable-http` (standard MCP URL endpoint, default `/mcp`) and
+  legacy `--transport sse`; `--host`, `--port`, `--path`, optional `--token`
+  (or `SOLIDWORKS_MCP_HTTP_TOKEN`) for `Authorization: Bearer` protection and
+  a public `/healthz` probe. Non-loopback binds require a token unless
+  `--allow-unauthenticated` is explicitly passed.
+- Reproducible Windows release build (`scripts/build_windows_release.py`) that
+  produces a single-file `solidworks-mcp.exe` and a portable ZIP with launchers,
+  example agent configs and quick-start docs.
+- Release workflow/scripts for attaching the ZIP and EXE to GitHub/AtomGit
+  releases.
+
+### Changed
+- The same tool surface (110 tools) is available over stdio, streamable HTTP and
+  SSE; stdio remains the default.
+
 ## [0.23.0+sw2019.2024.1] — 2026-12-31
 
 Dual-release compatibility: SOLIDWORKS 2019 SP5 and 2024 SP5.
