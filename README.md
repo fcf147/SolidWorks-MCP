@@ -10,6 +10,13 @@
 > list of changes against upstream. A cross-client agent installer and DSH
 > MCP bundle live in [`integrations/agent-plugin/`](integrations/agent-plugin/README.md).
 
+**Windows portable release / unified MCP endpoint:** each release ships a
+`solidworks-mcp-<major.minor.patch>-win64.zip` with a self-contained `solidworks-mcp.exe`
+(Python bundled) and launchers. Use it as a stdio local command, or start the
+built-in Streamable HTTP endpoint (`--transport streamable-http`, default
+`http://127.0.0.1:8765/mcp`, optional Bearer token) so URL-based agent clients
+can connect. See `packaging/windows/README.txt` and `scripts/build_windows_release.py`.
+
 [![PyPI](https://img.shields.io/pypi/v/solidworks-mcp)](https://pypi.org/project/solidworks-mcp/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/hjbaard/SolidWorks-MCP/blob/main/LICENSE)
 
