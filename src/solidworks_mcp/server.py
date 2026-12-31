@@ -1076,15 +1076,25 @@ async def screenshot(path: str, view: str = "iso", zoom_mm: list | None = None,
 
 
 @mcp.tool()
-async def make_drawing(path: str) -> dict:
+async def make_drawing(path: str, template: str | None = None, paper_size: str = "A4",
+                       first_angle: bool = True, scale: float | None = None) -> dict:
     """Make a 2D drawing of the current part: a PDF, or an editable .slddrw.
 
-    Front, top and right views in European (first angle) projection plus an
-    isometric view, on an A4 sheet at the scale SolidWorks picks, with the
-    model's own dimensions, each shown once: a dimensioned sketch to print or
-    send. Save the part first (save_part): the drawing refers to its file.
+    Front, top and right views plus an isometric view, with the model's own
+    dimensions, each shown once. template=<.drwdot> selects a specific sheet;
+    otherwise a valid default is used, falling back to an installed GB template
+    for the requested paper size (works on SOLIDWORKS 2019 and 2024). paper_size
+    accepts A0-A4/A4V; first_angle=True gives Chinese/European projection; scale
+    is an optional ratio such as 1, 0.5 or 0.25. Save the part first
+    (save_part): the drawing refers to its file.
     """
-    return await _call(_session.make_drawing, path)
+    return await _call(_session.make_drawing, path, template, paper_size, first_angle, scale)
+
+
+@mcp.tool()
+async def list_drawing_templates() -> dict:
+    """List real drawing templates installed on disk, including GB A0-A4 templates."""
+    return await _call(_session.list_drawing_templates)
 
 
 @mcp.tool()
