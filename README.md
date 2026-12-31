@@ -2,8 +2,30 @@
 
 [简体中文](README.zh-CN.md) | **English**
 
-> **SOLIDWORKS 2019 and 2024 downstream fork:** the maintained version is on
-> [AtomGit `main`](https://atomgit.com/summerwindow741/SolidWorks-MCP). See the
+[![GitHub stars](https://img.shields.io/github/stars/fcf147/SolidWorks-MCP?style=social)](https://github.com/fcf147/SolidWorks-MCP/stargazers)
+[![GitHub release](https://img.shields.io/github/v/release/fcf147/SolidWorks-MCP?label=release)](https://github.com/fcf147/SolidWorks-MCP/releases/latest)
+[![GitHub downloads](https://img.shields.io/github/downloads/fcf147/SolidWorks-MCP/total)](https://github.com/fcf147/SolidWorks-MCP/releases)
+[![License: MIT](https://img.shields.io/github/license/fcf147/SolidWorks-MCP)](https://github.com/fcf147/SolidWorks-MCP/blob/main/LICENSE)
+[![MCP](https://img.shields.io/badge/MCP-110%20tools-6f42c1)](https://github.com/fcf147/SolidWorks-MCP)
+[![SOLIDWORKS](https://img.shields.io/badge/SOLIDWORKS-2019%20%7C%202024-e4393a)](https://github.com/fcf147/SolidWorks-MCP)
+[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](https://github.com/fcf147/SolidWorks-MCP/releases/latest)
+
+## 🚀 Windows quick start
+
+**[⬇️ Download the portable Windows ZIP](https://github.com/fcf147/SolidWorks-MCP/releases/latest)** — no Python installation needed, all dependencies bundled, verified on SOLIDWORKS 2019 SP5 / 2024 SP5.
+
+1. Extract to a normal folder such as `D:\Desktop\solidworks-mcp` or `C:\Tools\solidworks-mcp`.
+2. Start SOLIDWORKS first, then connect your agent in either mode:
+   - **Local command (stdio):** command `<extract-dir>\solidworks-mcp.exe`, no arguments.
+   - **Local URL:** run `start-http.cmd`, URL `http://127.0.0.1:8765/mcp`, no auth.
+   - **LAN URL:** run `start-http-lan.cmd` and use the displayed URL with its random Bearer token.
+3. Full quickstart, config examples and troubleshooting: [Windows README](packaging/windows/README.txt).
+
+If this project saves you time modelling, measuring or writing SolidWorks API scripts, please **Star ⭐** the repo and share feedback in [Issues](https://github.com/fcf147/SolidWorks-MCP/issues).
+
+> **SOLIDWORKS 2019 and 2024 downstream fork:** the GitHub release repository is
+> [fcf147/SolidWorks-MCP](https://github.com/fcf147/SolidWorks-MCP); the
+> [AtomGit `main`](https://atomgit.com/summerwindow741/SolidWorks-MCP) is kept as a mirror. See the
 > [Chinese README](README.zh-CN.md) for build and usage instructions,
 > [Docs/SW2019.md](Docs/SW2019.md) and [Docs/SW2024.md](Docs/SW2024.md) for the
 > live-verified release matrices, and [FORK_NOTES.md](FORK_NOTES.md) for the full
@@ -16,9 +38,6 @@
 built-in Streamable HTTP endpoint (`--transport streamable-http`, default
 `http://127.0.0.1:8765/mcp`, optional Bearer token) so URL-based agent clients
 can connect. See `packaging/windows/README.txt` and `scripts/build_windows_release.py`.
-
-[![PyPI](https://img.shields.io/pypi/v/solidworks-mcp)](https://pypi.org/project/solidworks-mcp/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/hjbaard/SolidWorks-MCP/blob/main/LICENSE)
 
 Let an AI agent (Claude, or any other MCP client) model real parametric parts and
 assemblies in **your own SolidWorks** — and **check its own work**. Every
