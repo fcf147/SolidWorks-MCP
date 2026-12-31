@@ -1,6 +1,6 @@
 # SolidWorks 2019 MCP 插件能力总览
 
-本插件把本机 **SOLIDWORKS 2019 适配版 MCP**（`solidworks-mcp 0.22.0+sw2019.3`，共 **108 个工具**）以 `@deepseek-ai/dsh-mcp-manager/server` 托管服务器行的方式接入 DeepSeek Harness。启用后可在 **插件 → 连接器 → 自定义 MCP 服务器** 中看到 `solidworks` 一行，并可查看其启动状态、启停与连接探测。
+本插件把本机 **SOLIDWORKS 2019/2024 适配版 MCP**（`solidworks-mcp 0.23.0+sw2019.2024.1`，共 **108 个工具**）以 `@deepseek-ai/dsh-mcp-manager/server` 托管服务器行的方式接入 DeepSeek Harness。启用后可在 **插件 → 连接器 → 自定义 MCP 服务器** 中看到 `solidworks` 一行，并可查看其启动状态、启停与连接探测。
 
 ## 在对话中使用
 
@@ -46,8 +46,8 @@
 
 以命名驱动尺寸和全局变量方程修改模型，而非在特征树末尾堆砌补救特征；支持材料、外观与特征重排/删除。
 
-### 5. 测量、检查与导出（11）
-`get_mass_properties`、`get_bounding_box`、`list_faces`、`list_edges`、`check_printability`、`export`、`screenshot`、`make_drawing`、`slice_mesh`、`compare_with_mesh`、`get_audit_log`
+### 5. 测量、检查与导出（12）
+`get_mass_properties`、`get_bounding_box`、`list_faces`、`list_edges`、`check_printability`、`export`、`screenshot`、`make_drawing`、`list_drawing_templates`、`slice_mesh`、`compare_with_mesh`、`get_audit_log`
 
 读取体积/质量/质心/包围盒、面与边、3D 打印检查、STEP/STL/IGES/Parasolid/3MF 导出、截图、工程图与网格切片比对。
 
