@@ -1,6 +1,6 @@
 # SolidWorks 2019 MCP 插件能力总览
 
-本插件把本机 **SOLIDWORKS 2019/2024 适配版 MCP**（`solidworks-mcp 0.23.0+sw2019.2024.1`，共 **108 个工具**）以 `@deepseek-ai/dsh-mcp-manager/server` 托管服务器行的方式接入 DeepSeek Harness。启用后可在 **插件 → 连接器 → 自定义 MCP 服务器** 中看到 `solidworks` 一行，并可查看其启动状态、启停与连接探测。
+本插件把本机 **SOLIDWORKS 2019/2024 适配版 MCP**（`solidworks-mcp 0.24.0+sw2019.2024.2`，共 **110 个工具**）以 `@deepseek-ai/dsh-mcp-manager/server` 托管服务器行的方式接入 DeepSeek Harness。启用后可在 **插件 → 连接器 → 自定义 MCP 服务器** 中看到 `solidworks` 一行，并可查看其启动状态、启停与连接探测。
 
 ## 在对话中使用
 
@@ -18,13 +18,13 @@
 
 在本插件自身的详情页中，还可以：
 
-- 按分类浏览全部 108 个 MCP 工具的名称、中英文说明与数量；
+- 按分类浏览全部 110 个 MCP 工具的名称、中英文说明与数量；
 - 点击 **检查更新** 对比本地版本与上游仓库最新版本；
 - 点击 **一键升级** 同时更新插件模板与 MCP 服务运行时（下载源码 → 更新隔离虚拟环境 → 重新生成 DSH Bundle → 重启 MCP 连接）。
 
 上游仓库：<https://atomgit.com/summerwindow741/SolidWorks-MCP>
 
-## MCP 工具分类（108 个）
+## MCP 工具分类（110 个）
 
 ### 1. 连接与文档管理（15）
 `get_status`、`new_part`、`list_documents`、`activate_document`、`close_part`、`save_part`、`open_part`、`rebuild`、`list_configurations`、`add_configuration`、`activate_configuration`、`delete_configuration`、`list_custom_properties`、`set_custom_property`、`delete_custom_property`
