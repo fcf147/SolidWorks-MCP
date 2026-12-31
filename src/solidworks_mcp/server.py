@@ -1,18 +1,29 @@
-"""MCP server exposing SolidWorks part-modelling tools over stdio.
+"""MCP server exposing SolidWorks part-modelling tools over stdio or HTTP.
 
 All tools delegate to a single SolidWorksSession that runs on one dedicated COM
 thread (ComWorker). Failures are returned as {"ok": false, "error": "..."} so
 the agent can read and react to them in the build -> measure -> correct loop,
 rather than getting an opaque stack trace.
+
+Transports:
+* stdio (default) - for clients that launch a local command;
+* streamable-http - a standard MCP URL endpoint (default /mcp) for clients
+  configured with a URL; optionally protected with a static Bearer token;
+* sse - legacy MCP URL transport for older clients.
 """
 
 import argparse
 import asyncio
+import hmac
+import ipaddress
+import json
+import os
 import sys
 from importlib import resources
 
 from mcp.server.fastmcp import FastMCP
 
+from . import __version__
 from .errors import SolidWorksError
 from .selftest import main as run_selftest
 
@@ -1659,15 +1670,153 @@ async def create_recognized_features(creation_options: list[str] | str | int | N
     return await _call(_session.create_recognized_features, creation_options)
 
 
-def main() -> None:
-    """Entry point: run the MCP server over stdio, or the selftest with --selftest."""
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="solidworks-mcp", description="MCP server for a running SolidWorks.")
     parser.add_argument("--selftest", action="store_true",
                         help="check this machine's SolidWorks with a few small parts, print a report and exit")
-    selftest = parser.parse_args().selftest
+    parser.add_argument("--transport", choices=("stdio", "streamable-http", "sse"), default="stdio",
+                        help="stdio (default local command), streamable-http (standard MCP URL), or sse (legacy URL)")
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="HTTP bind address for streamable-http/sse (default 127.0.0.1; use 0.0.0.0 for LAN with --token)")
+    parser.add_argument("--port", type=int, default=8765, help="HTTP port for streamable-http/sse (default 8765)")
+    parser.add_argument("--path", default=None,
+                        help="HTTP MCP path (default /mcp for streamable-http, /sse for sse)")
+    parser.add_argument("--token", default=os.environ.get("SOLIDWORKS_MCP_HTTP_TOKEN"),
+                        help="require Authorization: Bearer <token> on HTTP MCP requests "
+                             "(default from SOLIDWORKS_MCP_HTTP_TOKEN); /healthz stays public")
+    parser.add_argument("--allow-unauthenticated", action="store_true",
+                        help="allow binding a non-loopback HTTP address without a token (not recommended)")
+    parser.add_argument("--ssl-certfile", default=None,
+                        help="optional PEM certificate for serving HTTPS directly (requires --ssl-keyfile)")
+    parser.add_argument("--ssl-keyfile", default=None,
+                        help="optional PEM private key for serving HTTPS directly (requires --ssl-certfile)")
+    return parser
+
+
+def _is_loopback_host(host: str) -> bool:
+    value = str(host or "").strip().strip("[]")
+    if value.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(value).is_loopback
+    except ValueError:
+        return False
+
+
+def _check_http_bind(host: str, token: str | None, allow_unauthenticated: bool = False) -> None:
+    """Refuse exposing CAD control on a non-loopback address without auth."""
+    if not _is_loopback_host(host) and not token and not allow_unauthenticated:
+        raise ValueError(
+            f"Refusing to bind HTTP transport to non-loopback host '{host}' without authentication. "
+            "Use --host 127.0.0.1, or pass --token <secret> (or SOLIDWORKS_MCP_HTTP_TOKEN), "
+            "or explicitly --allow-unauthenticated."
+        )
+
+
+def _normalize_http_path(path: str) -> str:
+    value = str(path or "").strip()
+    if not value:
+        raise ValueError("HTTP path cannot be empty.")
+    value = "/" + value.lstrip("/")
+    if len(value) > 1 and value.endswith("/"):
+        value = value.rstrip("/")
+    return value
+
+
+class _HttpMiddleware:
+    """ASGI wrapper adding a public /healthz and optional static Bearer auth."""
+
+    def __init__(self, app, token: str | None = None):
+        self.app = app
+        self.token = str(token) if token else None
+
+    async def _reply(self, send, status: int, payload: dict, extra_headers=None):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        headers = [(b"content-type", b"application/json; charset=utf-8"),
+                   (b"content-length", str(len(body)).encode("ascii")),
+                   (b"cache-control", b"no-store")]
+        if extra_headers:
+            headers.extend(extra_headers)
+        await send({"type": "http.response.start", "status": status, "headers": headers})
+        await send({"type": "http.response.body", "body": body})
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http":
+            path = scope.get("path") or ""
+            method = (scope.get("method") or "GET").upper()
+            if path == "/healthz" and method in ("GET", "HEAD"):
+                await self._reply(send, 200, {"ok": True, "service": "solidworks-mcp",
+                                              "transport": "http",
+                                              "auth_required": bool(self.token)})
+                return
+            if self.token:
+                raw = b""
+                for key, value in scope.get("headers") or []:
+                    if key.lower() == b"authorization":
+                        raw = value
+                        break
+                supplied = raw.decode("latin1")
+                scheme, _, value = supplied.partition(" ")
+                if scheme.lower() != "bearer" or not hmac.compare_digest(value.strip(), self.token):
+                    await self._reply(send, 401, {"ok": False, "error": "Unauthorized: Bearer token required."},
+                                      [(b"www-authenticate", b"Bearer realm=\"solidworks-mcp\"")])
+                    return
+        await self.app(scope, receive, send)
+
+
+def _build_http_app(transport: str, host: str, port: int, path: str | None, token: str | None):
+    """Build the Starlette/ASGI app for streamable-http or legacy sse."""
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    mcp.settings.host = host
+    mcp.settings.port = int(port)
+    if not _is_loopback_host(host):
+        # Static Bearer auth replaces DNS-rebinding host filtering for LAN use;
+        # the loopback defaults (with Host/Origin protection) stay in place.
+        mcp.settings.transport_security = TransportSecuritySettings(enable_dns_rebinding_protection=False)
+    if transport == "streamable-http":
+        mcp.settings.streamable_http_path = _normalize_http_path(path or "/mcp")
+        app = mcp.streamable_http_app()
+    elif transport == "sse":
+        mcp.settings.sse_path = _normalize_http_path(path or "/sse")
+        app = mcp.sse_app()
+    else:
+        raise ValueError(f"Unsupported HTTP transport: {transport}")
+    return _HttpMiddleware(app, token)
+
+
+def _run_http(args) -> None:
+    import uvicorn
+
+    token = args.token or None
+    _check_http_bind(args.host, token, bool(args.allow_unauthenticated))
+    if not 1 <= int(args.port) <= 65535:
+        raise ValueError(f"Invalid port: {args.port}")
+    if bool(args.ssl_certfile) != bool(args.ssl_keyfile):
+        raise ValueError("--ssl-certfile and --ssl-keyfile must be given together.")
+    app = _build_http_app(args.transport, args.host, int(args.port), args.path, token)
+    endpoint = _normalize_http_path(args.path or ("/mcp" if args.transport == "streamable-http" else "/sse"))
+    scheme = "https" if args.ssl_certfile else "http"
+    print(f"SolidWorks MCP {__version__} listening on {scheme}://{args.host}:{args.port}{endpoint} "
+          f"({args.transport}, auth={'Bearer' if token else 'none'})", file=sys.stderr, flush=True)
+    uvicorn.run(app, host=args.host, port=int(args.port), log_level="info",
+                ssl_certfile=args.ssl_certfile, ssl_keyfile=args.ssl_keyfile)
+
+
+def main() -> None:
+    """Entry point: run the MCP server over stdio/HTTP, or --selftest."""
+    parser = _parser()
+    args = parser.parse_args()
+    selftest = args.selftest
     try:
         if not selftest:
-            mcp.run()
+            if args.transport == "stdio":
+                mcp.run()
+            else:
+                try:
+                    _run_http(args)
+                except ValueError as exc:
+                    parser.error(str(exc))
         elif _worker is None:
             sys.exit(run_selftest(_session))
         else:
