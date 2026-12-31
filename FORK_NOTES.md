@@ -1,4 +1,4 @@
-# Downstream notes: SOLIDWORKS 2019 support
+# Downstream notes: SOLIDWORKS 2019 and 2024 support
 
 This branch is based on upstream `hjbaard/SolidWorks-MCP` `main` at
 `ae04021213833a4c66c5922ae630507a9a6c9e8d` (`chore: release 0.22.0`,
@@ -6,9 +6,34 @@ This branch is based on upstream `hjbaard/SolidWorks-MCP` `main` at
 27.0) compatibility layer while keeping the existing newer-release paths. All
 2019 findings below were verified live against **SOLIDWORKS Premium 2019 SP5,
 Chinese UI**; see `Docs/SW2019.md` for the full matrix and
-`Docs/SW2019-test-report.txt` for the test log.
+`Docs/SW2019-test-report.txt` for the test log. SOLIDWORKS 2024 SP5
+compatibility (major revision 32, type-library version 32.0) is documented in
+`Docs/SW2024.md`; the same code paths keep both releases live-supported.
 
 ## What was added / changed on top of upstream
+
+### 0. SOLIDWORKS 2024 SP5 compatibility (dual-release upgrade)
+
+- `compat.py`: 2024 (major 32) and the full 2019-2027 year map; `LIVE_VERIFIED_MAJORS`
+  records 2019 and 2024, while 2019-only COM signature variants stay gated by
+  `LEGACY_SIGNATURE_MAX_MAJOR = 27`. The binding already generates/loads wrappers
+  by the revision of the running instance (v27 for 2019, v32 for 2024).
+- `session.py`: invalid stored default part/assembly templates are temporarily
+  replaced with real templates for `LoadFile4` and restored afterwards. This
+  fixes generic import error 1 on 2024 installations upgraded from 2019 (their
+  preferences still point at missing localized template names).
+- `session.py`: feature-tree walking ignores folders (including the
+  `ConfigTableFolder` that 2024 can place after the origin of an imported part).
+- `session.py` / `assembly_tools.py`: on modern releases, native mate error 51
+  with a missing entity reference is normalized to `code=48` (MateBroken) with
+  `solidworks_code=51`; genuine 51 with intact references is preserved. 2019
+  keeps its legacy mapping.
+- Drawings: `make_drawing` accepts optional template, paper size A0-A4/A4V,
+  first/third-angle projection and scale; it falls back to a real installed
+  template (GB set when present) when the preference is empty/invalid.
+  `list_drawing_templates` reports what is installed.
+- Version: MCP `0.23.0+sw2019.2024.1`, DSH plugin `0.24.0+sw2019.2024.1`,
+  110 tools.
 
 ### 1. SOLIDWORKS 2019 API compatibility
 
