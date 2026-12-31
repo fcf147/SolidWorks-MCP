@@ -6,7 +6,7 @@
 
 SolidWorks MCP 是一个通过 COM 驱动**本机正在运行的 SOLIDWORKS** 的 MCP（Model Context Protocol）服务器。AI 客户端（Claude、Cursor、Cherry Studio 或其他支持 MCP 的客户端）可以调用它创建参数化零件与装配体、修改尺寸、测量体积/质量/包围盒、导出 STEP/STL/3MF 或截图，并在每一步根据测量结果自我校验。
 
-当前版本：`0.23.0+sw2019.2024.1`，共 **110 个 MCP 工具**。
+当前版本：`0.24.0+sw2019.2024.2`，共 **110 个 MCP 工具**。
 
 ---
 
@@ -37,6 +37,25 @@ SolidWorks MCP 是一个通过 COM 驱动**本机正在运行的 SOLIDWORKS** �
 | 线程建模 | 可选。需要安装并配置 Thread Profiles 库；本仓库测试机未安装，相关测试会 SKIP |
 
 > 服务器只连接到**已经运行的** SOLIDWORKS，不会替你启动 SOLIDWORKS。使用任何工具前请先打开 SOLIDWORKS 并确认没有阻止操作的弹窗。
+
+### 2.1 Windows 便携版（无需安装 Python）
+
+Release 会提供 `solidworks-mcp-<major.minor.patch>-win64.zip`：解压后运行 `solidworks-mcp.exe`（同目录带 `_internal`），内置 Python 与全部依赖。
+
+- **本地命令（stdio，默认）**：Agent 软件的 MCP 配置选择“本地命令”，命令填 `solidworks-mcp.exe` 的绝对路径，参数留空。
+- **统一 URL（Streamable HTTP）**：双击 `start-http.cmd`，在支持远程 MCP 的 Agent 软件中选 URL，填
+  `http://127.0.0.1:8765/mcp`，认证选“无”。也可手动：
+  `solidworks-mcp.exe --transport streamable-http --host 127.0.0.1 --port 8765`
+- **局域网访问**：双击 `start-http-lan.cmd`，脚本生成随机 Bearer 令牌并显示 URL；在 Agent 软件 URL 填
+  `http://<本机IP>:8765/mcp`，认证选 Bearer 令牌。也支持固定令牌
+  `SOLIDWORKS_MCP_HTTP_TOKEN` 或 `--token`。程序拒绝无令牌的非回环监听；`/healthz` 为公开健康检查。
+- Legacy 客户端可用 `--transport sse`（默认 `/sse`）；HTTPS 可用反向代理，或传
+  `--ssl-certfile` / `--ssl-keyfile`。
+- 发布包内的 `README.txt` 与 `examples/` 给出各模式配置示例；重新构建：
+  `python scripts/build_windows_release.py`（生成 EXE 文件夹、ZIP、`SHA256SUMS.txt`）。
+
+> 解压位置请使用普通用户目录（例如 `C:\Tools\solidworks-mcp` 或 `D:\Desktop\solidworks-mcp`），
+> 不要放在 DSH 的受限工作区内；受限 ACL 目录可能阻止 pywin32 的本地 COM 激活。
 
 ---
 
@@ -77,8 +96,8 @@ uv build --out-dir dist
 成功后 `dist\` 中会出现类似文件：
 
 ```text
-dist\solidworks_mcp-0.23.0+sw2019.2024.1-py3-none-any.whl
-dist\solidworks_mcp-0.23.0+sw2019.2024.1.tar.gz
+dist\solidworks_mcp-0.24.0+sw2019.2024.2-py3-none-any.whl
+dist\solidworks_mcp-0.24.0+sw2019.2024.2.tar.gz
 ```
 
 - wheel 是 `py3-none-any` 纯 Python 包；在 Windows 上安装时会自动拉取 `pywin32`、`comtypes`、`mcp`。
@@ -90,13 +109,13 @@ dist\solidworks_mcp-0.23.0+sw2019.2024.1.tar.gz
 方式 A（推荐，安装到项目虚拟环境）：
 
 ```powershell
-uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mcp-0.23.0+sw2019.2024.1-py3-none-any.whl"
+uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mcp-0.24.0+sw2019.2024.2-py3-none-any.whl"
 ```
 
 方式 B（直接用 pip）：
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install --force-reinstall "dist\solidworks_mcp-0.23.0+sw2019.2024.1-py3-none-any.whl"
+.\.venv\Scripts\python.exe -m pip install --force-reinstall "dist\solidworks_mcp-0.24.0+sw2019.2024.2-py3-none-any.whl"
 ```
 
 安装后检查版本与命令：
@@ -106,7 +125,7 @@ uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mc
 .\.venv\Scripts\solidworks-mcp.exe --help
 ```
 
-预期看到版本 `0.23.0+sw2019.2024.1`。
+预期看到版本 `0.24.0+sw2019.2024.2`。
 
 > **注意**：不要直接 `uvx solidworks-mcp` 期待得到本适配版——那会从 PyPI 下载上游官方 `solidworks-mcp`，不包含本仓库的 2019/FeatureWorks 修改。请使用本仓库源码、本仓库构建的 wheel，或将 wheel 放到共享目录使用。
 
