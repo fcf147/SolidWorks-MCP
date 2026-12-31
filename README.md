@@ -6,6 +6,7 @@
 [![GitHub release](https://img.shields.io/github/v/release/fcf147/SolidWorks-MCP?label=release)](https://github.com/fcf147/SolidWorks-MCP/releases/latest)
 [![GitHub downloads](https://img.shields.io/github/downloads/fcf147/SolidWorks-MCP/total)](https://github.com/fcf147/SolidWorks-MCP/releases)
 [![Glama MCP server](https://glama.ai/mcp/servers/fcf147/SolidWorks-MCP/badges/score.svg)](https://glama.ai/mcp/servers/fcf147/SolidWorks-MCP)
+[![Listed in Awesome MCP Servers](https://sagargupta.online/awesome-mcp-servers/badge.svg)](https://github.com/Sagargupta16/awesome-mcp-servers)
 [![License: MIT](https://img.shields.io/github/license/fcf147/SolidWorks-MCP)](https://github.com/fcf147/SolidWorks-MCP/blob/main/LICENSE)
 [![MCP](https://img.shields.io/badge/MCP-110%20tools-6f42c1)](https://github.com/fcf147/SolidWorks-MCP)
 [![SOLIDWORKS](https://img.shields.io/badge/SOLIDWORKS-2019%20%7C%202024-e4393a)](https://github.com/fcf147/SolidWorks-MCP)
