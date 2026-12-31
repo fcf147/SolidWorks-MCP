@@ -1,6 +1,6 @@
 {
   "serverName": "solidworks",
-  "toolCount": 109,
+  "toolCount": 110,
   "categories": [
     {
       "id": "connection",
@@ -427,8 +427,8 @@
         },
         {
           "name": "make_drawing",
-          "description_zh": "生成 PDF 或可编辑 .slddrw 工程图",
-          "description_en": "Make a 2D drawing of the current part: a PDF, or an editable .slddrw."
+          "description_zh": "生成 PDF 或可编辑 .slddrw 工程图；可选模板、A0-A4 纸张、第一/第三角投影与比例",
+          "description_en": "Make a 2D drawing (PDF/.slddrw) with template, A0-A4 paper, first/third-angle projection and optional scale."
         },
         {
           "name": "slice_mesh",
@@ -444,6 +444,11 @@
           "name": "get_audit_log",
           "description_zh": "返回最近写操作的审计条目",
           "description_en": "Return recent in-memory write-operation audit entries (document, operation, before/after summary)."
+        },
+        {
+          "name": "list_drawing_templates",
+          "description_zh": "列出本机安装的工程图模板（含 GB A0-A4）",
+          "description_en": "List real drawing templates installed on disk, including GB A0-A4 templates."
         }
       ]
     },
