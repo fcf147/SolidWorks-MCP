@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "solidworks": {
+      "type": "streamable-http",
+      "url": "http://192.168.1.100:8765/mcp",
+      "headers": {
+        "Authorization": "Bearer REPLACE_WITH_YOUR_TOKEN"
+      }
+    }
+  }
+}
