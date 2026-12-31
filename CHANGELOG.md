@@ -3,6 +3,27 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.23.0+sw2019.2024.1] — 2026-12-31
+
+Dual-release compatibility: SOLIDWORKS 2019 SP5 and 2024 SP5.
+
+### Added
+- `list_drawing_templates`: lists real installed drawing templates (including GB A0-A4).
+- `make_drawing` options: `template`, `paper_size`, `first_angle`, `scale`.
+- 2024 compatibility regressions in `tests/test_sw2024_compat.py`.
+
+### Fixed
+- SOLIDWORKS 2024 neutral-file import (STEP/IGES/Parasolid): invalid stored default
+  templates are replaced temporarily for `LoadFile4` and restored afterwards,
+  fixing generic error 1 after a 2019 -> 2024 upgrade.
+- Imported feature tree on 2024 ignores configuration/folder entries (e.g.
+  `ConfigTableFolder`) after the origin.
+- Lost-face mate diagnostics on 2024 normalize native error 51 to MateBroken (48)
+  with `solidworks_code: 51`; intact native errors are preserved.
+- Drawings fall back to a valid installed template when the default drawing
+  template is empty/stale.
+- Version metadata/plugin bundle renamed to SOLIDWORKS 2019/2024, 110 tools.
+
 ## [0.22.0+sw2019.3] — 2026-12-21
 
 FeatureWorks (feature recognition) integration on SOLIDWORKS 2019.
