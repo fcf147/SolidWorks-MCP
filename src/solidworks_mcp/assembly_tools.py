@@ -307,7 +307,11 @@ class AssemblyToolsMixin:
                 dims = self._dimension_entries(mate)
                 if dims:
                     entry["dimensions"] = [{k: d[k] for k in ("name", "value", "unit")} for d in dims]
-                if code:
+                if code == 51 and not self._legacy_signatures():
+                    # 2024 can report a lost face reference as native 51; inspect
+                    # the entities so it is normalized to MateBroken (48).
+                    entry["error"] = self._safe_trouble(mate) or self._error_entry(code, warning)
+                elif code:
                     entry["error"] = self._error_entry(code, warning)
                 mates.append(entry)
             except Exception as exc:  # noqa: BLE001
@@ -1280,7 +1284,10 @@ class AssemblyToolsMixin:
                         e_names.append(str(c.Name2))
             except Exception:  # noqa: BLE001
                 e_names = []
-            trouble = self._error_entry(code, warning) if code else None
+            if code == 51 and not self._legacy_signatures():
+                trouble = self._mate_trouble(m) or self._error_entry(code, warning)
+            else:
+                trouble = self._error_entry(code, warning) if code else None
             mate_info[m.Name] = {"type": str(m.GetTypeName2()), "healthy": trouble is None,
                                  "error": trouble, "suppressed": suppressed, "components": e_names}
             for cn in e_names:
