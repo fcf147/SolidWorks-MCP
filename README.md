@@ -13,6 +13,8 @@
 [![MCP](https://img.shields.io/badge/MCP-110%20tools-6f42c1)](https://github.com/fcf147/SolidWorks-MCP)
 [![SOLIDWORKS](https://img.shields.io/badge/SOLIDWORKS-2019%20%7C%202024-e4393a)](https://github.com/fcf147/SolidWorks-MCP)
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](https://github.com/fcf147/SolidWorks-MCP/releases/latest)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-fcf147-solidworks-mcp-e4778009/badge.svg)](https://www.tensorblock.co/mcp/servers/github-fcf147-solidworks-mcp-e4778009)
+
 
 > This repository is a downstream fork of [hjbaard/SolidWorks-MCP](https://github.com/hjbaard/SolidWorks-MCP). It is **compatible with and live-verified on both SOLIDWORKS 2019 SP5 (major 27 / type library v27.0) and SOLIDWORKS 2024 SP5 (major 32 / type library v32.0)**, while retaining compatibility paths for newer upstream versions. GitHub release repository: [fcf147/SolidWorks-MCP](https://github.com/fcf147/SolidWorks-MCP); AtomGit mirror: [summerwindow741/SolidWorks-MCP](https://atomgit.com/summerwindow741/SolidWorks-MCP).
 
