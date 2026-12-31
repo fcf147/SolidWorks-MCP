@@ -1,7 +1,7 @@
 SolidWorks MCP — SOLIDWORKS 2024 SP5 compatibility verification
 ================================================================
 Date: 2026-12-31
-Server: 0.23.0+sw2019.2024.1 (source under D:\Desktop\solidworks-auto\SolidWorks-MCP-2019\src)
+Server: 0.24.0+sw2019.2024.2 (final; initial 2024 compatibility probe was 0.22.0+sw2019.3)
 SOLIDWORKS: 2024 SP5, revision 32.5.0, Chinese (simplified) UI
 Python: 3.12.14, pywin32 312, mcp 1.30.0
 COM runtime: C:\Users\Administrator\AppData\Local\solidworks-mcp\venv
@@ -83,3 +83,30 @@ COM runtime: C:\Users\Administrator\AppData\Local\solidworks-mcp\venv
    Legacy paths remain gated by compat.legacy_signatures() (major <= 27) and
    pinned by tests/test_sw2024_compat.py; see Docs/SW2019-test-report.txt for the
    earlier live 2019 SP5 results.
+
+7. v0.24.0+sw2019.2024.2 — HTTP transport and portable Windows release
+   Source runtime tests on 2024:
+   - Streamable HTTP on 127.0.0.1:8765/mcp with Bearer token:
+     GET /healthz -> 200 {"ok":true,...}; unauthenticated POST -> 401;
+     MCP ClientSession initialize -> solidworks-mcp; tools/list -> 110 tools;
+     tools/call get_status -> ok, connected, revision 32.5.0.
+   - Offline tests: tests/test_server_http.py + test_logic.py -> 309 passed
+     (parser defaults, env token, non-loopback auth refusal, path normalization,
+      public /healthz, bearer checks, pass-through).
+   - Packaged portable release:
+     scripts/build_windows_release.py using managed Python + PyInstaller 6.22.3
+     -> dist/solidworks-mcp-0.24.0-win64.zip (~20.4 MB),
+        containing solidworks-mcp.exe (9.39 MB) + _internal/, launchers,
+        examples and README.txt.
+     Extracted to a normal folder (D:\Desktop\solidworks-release-test):
+       * EXE --selftest -> 15 of 15 checks passed on real SOLIDWORKS 2024 SP5.
+       * stdio MCP probe -> initialize OK, tools/list 110, get_status ok
+         connected revision 32.5.0 (package metadata 0.24.0+sw2019.2024.2).
+       * HTTP mode from EXE -> /healthz 200, no-auth 401, Bearer MCP
+         initialize/list/get_status OK.
+     Note: running the EXE from the DSH restricted workspace tree
+     (D:\Desktop\solidworks-auto\...) caused pywin32 COM activation to block;
+     the identical release copied/extracted to normal user paths
+     (Desktop\..., C:\Users\...\Temp, D:\swtest-portable) worked. Release
+     README tells users to extract to a normal folder such as
+     C:\Tools\solidworks-mcp or D:\Desktop\solidworks-mcp.
