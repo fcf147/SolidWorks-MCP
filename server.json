@@ -1,10 +1,10 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.hjbaard/solidworks-mcp",
-  "title": "SolidWorks",
-  "description": "Model, measure and verify parametric parts and assemblies in a running SolidWorks (Windows).",
+  "name": "io.github.fcf147/solidworks-mcp",
+  "title": "SolidWorks MCP (2019/2024)",
+  "description": "Model, measure and verify parametric parts and assemblies in a running SOLIDWORKS 2019/2024 (Windows), with 110 tools and a portable EXE/ZIP release.",
   "repository": {
-    "url": "https://github.com/hjbaard/SolidWorks-MCP",
+    "url": "https://github.com/fcf147/SolidWorks-MCP",
     "source": "github"
   },
   "version": "0.24.0+sw2019.2024.2",
