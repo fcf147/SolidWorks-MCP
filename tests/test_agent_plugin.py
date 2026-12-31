@@ -168,7 +168,8 @@ def test_cli_install_status_unregister_end_to_end(tmp_path):
     base = [
         sys.executable, str(INSTALLER),
         "--client", "workbuddy", "--client", "opencode", "--client", "dsh",
-        "--python", str(dummy_python), "--home-dir", str(home), "--dsh-bundle-out", str(bundle),
+        "--python", str(dummy_python), "--home-dir", str(home),
+        "--install-dir", str(tmp_path / "runtime"), "--dsh-bundle-out", str(bundle),
     ]
     dry = subprocess.run([*base, "install", "--dry-run"], capture_output=True, text=True, encoding="utf-8", env=env)
     assert dry.returncode == 0, dry.stderr + dry.stdout
