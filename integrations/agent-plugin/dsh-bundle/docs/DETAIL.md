@@ -1,6 +1,6 @@
 # SolidWorks 2019 MCP plugin capabilities
 
-This plugin registers the local **SOLIDWORKS 2019 MCP** server (`solidworks-mcp 0.22.0+sw2019.3`, **108 tools**) as a managed `@deepseek-ai/dsh-mcp-manager/server` row. After activation, **Plugins → Connectors → Custom MCP servers** lists a `solidworks` server whose status, switch, and connection probe are managed by DSH.
+This plugin registers the local **SOLIDWORKS 2019/2024 MCP** server (`solidworks-mcp 0.23.0+sw2019.2024.1`, **108 tools**) as a managed `@deepseek-ai/dsh-mcp-manager/server` row. After activation, **Plugins → Connectors → Custom MCP servers** lists a `solidworks` server whose status, switch, and connection probe are managed by DSH.
 
 ## Slash commands
 
@@ -38,8 +38,8 @@ Upstream repository: <https://atomgit.com/summerwindow741/SolidWorks-MCP>
 ### 4. Parametric control and feature tree (13)
 `set_dimension`, `list_dimensions`, `read_sketch`, `list_features`, `delete_feature`, `suppress_feature`, `reorder_feature`, `set_appearance`, `set_material`, `set_equation`, `set_equations`, `list_equations`, `delete_equation`
 
-### 5. Measurement, verification and export (11)
-`get_mass_properties`, `get_bounding_box`, `list_faces`, `list_edges`, `check_printability`, `export`, `screenshot`, `make_drawing`, `slice_mesh`, `compare_with_mesh`, `get_audit_log`
+### 5. Measurement, verification and export (12)
+`get_mass_properties`, `get_bounding_box`, `list_faces`, `list_edges`, `check_printability`, `export`, `screenshot`, `make_drawing`, `list_drawing_templates`, `slice_mesh`, `compare_with_mesh`, `get_audit_log`
 
 ### 6. Assemblies and components (15)
 `new_assembly`, `open_assembly`, `save_assembly`, `insert_component`, `list_components`, `resolve_components`, `set_component_fixed_state`, `replace_component`, `set_component_transform`, `delete_component`, `get_assembly_bounding_box`, `measure_distance`, `check_interference`, `check_motion`, `swept_region`
