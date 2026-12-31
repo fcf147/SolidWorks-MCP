@@ -23,6 +23,7 @@ import shutil
 import tempfile
 import time
 import uuid
+from fractions import Fraction
 from importlib import resources
 from xml.sax.saxutils import quoteattr
 
@@ -36,6 +37,7 @@ from .mate_planner import MatePlannerMixin
 from .constants import (
     FEATURE_ERRORS,
     DRAWING_FORMATS,
+    DWG_PAPER_SIZES,
     EXPORT_FORMATS,
     IMPORT_FORMATS,
     LENGTH_UNITS,
@@ -597,6 +599,89 @@ class SolidWorksSession(AssemblyToolsMixin, MatePlannerMixin):
                 "allow_large=True to try anyway.")
         return abs_path, extension != native
 
+    def _template_roots(self) -> list[str]:
+        """Directories that can contain this installation's document templates."""
+        roots = []
+        try:
+            executable = self._ensure().GetExecutablePath()
+            if executable:
+                roots.append(os.path.dirname(executable))
+        except (pythoncom.com_error, AttributeError):
+            pass
+        year = 1992 + int(str(self._revision()).split(".")[0])
+        program_data = os.environ.get("ProgramData", r"C:\ProgramData")
+        for edition in ("SOLIDWORKS", "SolidWorks"):
+            base = os.path.join(program_data, edition, f"SOLIDWORKS {year}", "templates")
+            roots.extend((base, os.path.join(base, "gb")))
+        out = []
+        for root in roots:
+            if root and os.path.isdir(root) and root not in out:
+                out.append(root)
+        return out
+
+    def _find_template(self, kind: str, paper_size: str | None = None) -> str | None:
+        """Find a real template on disk, preferring the installation's GB set.
+
+        SOLIDWORKS 2024's LoadFile4 fails with generic error 1 when the stored
+        default part/assembly template path no longer exists (for example after
+        upgrading from 2019, or a localized installation whose files are named
+        gb_part.prtdot instead of 零件.prtdot). NewPart() tolerates that; the
+        neutral-file importer does not.
+        """
+        extension = {"part": ".prtdot", "assembly": ".asmdot", "drawing": ".drwdot"}.get(kind)
+        if extension is None:
+            return None
+        if kind == "drawing" and paper_size:
+            size = str(paper_size).lower()
+            preferred = [f"gb_{size}.drwdot", f"gb_{size}p.drwdot", f"gb_{size}_vertical.drwdot"]
+        elif kind == "part":
+            preferred = ["gb_part.prtdot", "Part.prtdot", "零件.prtdot"]
+        elif kind == "assembly":
+            preferred = ["gb_assembly.asmdot", "Assembly.asmdot", "装配体.asmdot"]
+        else:
+            preferred = []
+        for root in self._template_roots():
+            for name in preferred:
+                path = os.path.join(root, name)
+                if os.path.isfile(path):
+                    return path
+            try:
+                candidates = sorted(
+                    os.path.join(root, name) for name in os.listdir(root)
+                    if name.lower().endswith(extension) and os.path.isfile(os.path.join(root, name))
+                )
+            except OSError:
+                continue
+            if candidates:
+                return candidates[0]
+        return None
+
+    @contextlib.contextmanager
+    def _valid_default_templates(self, *kinds: str):
+        """Temporarily point invalid default template preferences at real files.
+
+        Restores the user's original settings even if the import fails. A valid
+        existing preference is left untouched.
+        """
+        sw = self._ensure()
+        originals = {}
+        try:
+            for kind in kinds:
+                preference = {"part": SW_PREF_DEFAULT_TEMPLATE_PART,
+                              "assembly": SW_PREF_DEFAULT_TEMPLATE_ASSEMBLY,
+                              "drawing": SW_PREF_DEFAULT_TEMPLATE_DRAWING}[kind]
+                current = sw.GetUserPreferenceStringValue(preference)
+                if current and os.path.isfile(current):
+                    continue
+                found = self._find_template(kind)
+                if found:
+                    originals[preference] = current
+                    sw.SetUserPreferenceStringValue(preference, found)
+            yield
+        finally:
+            for preference, value in originals.items():
+                sw.SetUserPreferenceStringValue(preference, value)
+
     def _import_document(self, sw, abs_path: str, doc_type: int):
         """Import a STEP/IGES/Parasolid file; a document of the other type is
         closed again (components and all) with the tool that does take it.
@@ -606,15 +691,19 @@ class SolidWorksSession(AssemblyToolsMixin, MatePlannerMixin):
         (out of reach of list_components/add_mate), and on 2019 a part arrives
         as an ``MBimport`` feature that FeatureWorks cannot recognise; switching
         it off gives the ordinary editable ``BaseBody`` in both cases. The
-        user's setting is restored after.
+        user's setting is restored after. Invalid stored default-template paths
+        (common after upgrading 2019 -> 2024) are replaced with real templates
+        only for the duration of the call, because 2024's LoadFile4 otherwise
+        fails with generic error 1.
         """
-        interconnect = sw.GetUserPreferenceToggle(SW_TOGGLE_3D_INTERCONNECT)
-        sw.SetUserPreferenceToggle(SW_TOGGLE_3D_INTERCONNECT, False)
-        before = {d.GetTitle() for d in self._open_documents()}
-        try:
-            doc, errors = self._load_file(sw, abs_path)
-        finally:
-            sw.SetUserPreferenceToggle(SW_TOGGLE_3D_INTERCONNECT, interconnect)
+        with self._valid_default_templates("part", "assembly"):
+            interconnect = sw.GetUserPreferenceToggle(SW_TOGGLE_3D_INTERCONNECT)
+            sw.SetUserPreferenceToggle(SW_TOGGLE_3D_INTERCONNECT, False)
+            before = {d.GetTitle() for d in self._open_documents()}
+            try:
+                doc, errors = self._load_file(sw, abs_path)
+            finally:
+                sw.SetUserPreferenceToggle(SW_TOGGLE_3D_INTERCONNECT, interconnect)
         model = binding.wrap(doc, self._mod.IModelDoc2)
         name = os.path.basename(abs_path)
         if model is None:
@@ -4969,15 +5058,18 @@ class SolidWorksSession(AssemblyToolsMixin, MatePlannerMixin):
         """The part's features after the origin, in tree order: what was modelled.
 
         Every part starts with SolidWorks' folders, the three default planes and
-        the origin; whatever follows the origin was built by someone.
+        the origin; whatever follows the origin was built by someone. Folders are
+        not modelling features; SOLIDWORKS 2024 can place an imported
+        ConfigTableFolder after the origin, so folders are skipped there too.
         """
         self._require_part()
         history, after_origin = [], False
         for feat in self._iter_features():
-            if after_origin:
-                history.append(feat)
-            elif feat.GetTypeName2() == "OriginProfileFeature":
+            type_name = feat.GetTypeName2()
+            if type_name == "OriginProfileFeature":
                 after_origin = True
+            elif after_origin and not type_name.endswith("Folder") and type_name != "DetailCabinet":
+                history.append(feat)
         return history
 
     def _history_feature(self, name: str):
@@ -6253,36 +6345,82 @@ class SolidWorksSession(AssemblyToolsMixin, MatePlannerMixin):
                 return name
         raise SolidWorksError(f"The part has no standard isometric view among {', '.join(names)}.")
 
-    def make_drawing(self, path: str) -> dict:
-        """A 2D drawing of the current part, saved as PDF or as an editable .slddrw.
+    def list_drawing_templates(self) -> dict:
+        """List real drawing templates on disk, including the GB A0-A4 set."""
+        items = []
+        seen = set()
+        for root in self._template_roots():
+            try:
+                names = sorted(os.listdir(root))
+            except OSError:
+                continue
+            for name in names:
+                path = os.path.join(root, name)
+                key = os.path.normcase(os.path.abspath(path))
+                if not name.lower().endswith(".drwdot") or not os.path.isfile(path) or key in seen:
+                    continue
+                seen.add(key)
+                lower = name.lower()
+                paper = next((size for size in ("a0", "a1", "a2", "a3", "a4")
+                              if lower.startswith(f"gb_{size}")), None)
+                items.append({"name": name, "path": path,
+                              "paper_size": paper.upper() if paper else None,
+                              "gb": lower.startswith("gb_")})
+        return {"ok": True, "count": len(items), "templates": items}
 
-        Front, top and right views in European (first angle) projection plus an
-        isometric view, on an A4 sheet at the scale SolidWorks picks, with the
-        model's own dimensions, each shown once. The drawing refers to the part's
-        file, so the part must have been saved; unsaved changes show in a PDF
-        but not when a saved drawing is opened later.
+    def make_drawing(self, path: str, template: str | None = None, paper_size: str = "A4",
+                     first_angle: bool = True, scale: float | None = None) -> dict:
+        """Make a 2D drawing of the current part, saved as PDF or editable .slddrw.
+
+        Front, top and right views plus an isometric view, with the model's own
+        dimensions, each shown once. template=<.drwdot> selects a specific
+        sheet; otherwise a valid stored default is used, falling back to a real
+        GB template for the requested paper size (needed on 2024 installations
+        whose default drawing template is empty or points to a missing file).
+        paper_size accepts A0-A4/A4V; first_angle=True gives European/Chinese
+        first-angle projection; scale is an optional ratio such as 1, 0.5 or
+        0.25. The part must be saved first: the drawing refers to its file.
         """
         fmt = os.path.splitext(path)[1].lstrip(".").lower()
         if fmt not in DRAWING_FORMATS:
             raise SolidWorksError(f"A drawing is saved as {' or '.join(sorted(DRAWING_FORMATS))} (got '{fmt}').")
+        size = str(paper_size).upper()
+        if size not in DWG_PAPER_SIZES:
+            raise SolidWorksError(f"Unknown paper size '{paper_size}'. Use one of {', '.join(DWG_PAPER_SIZES)}.")
+        if scale is not None and not 0 < scale <= 100:
+            raise SolidWorksError("scale must be a positive ratio, for example 1, 0.5 or 0.25.")
         self._require_part()
         part_path = self._model.GetPathName()
         if not part_path:
             raise SolidWorksError("Save the part first (save_part): the drawing refers to its file.")
-        template = self._sw.GetUserPreferenceStringValue(SW_PREF_DEFAULT_TEMPLATE_DRAWING)
-        drawing = binding.wrap(self._sw.NewDocument(template, SW_DWG_PAPER_A4, 0.0, 0.0), self._mod.IModelDoc2)
+        if template:
+            template_path = os.path.abspath(template)
+            if not os.path.isfile(template_path):
+                raise SolidWorksError(f"Drawing template not found: {template_path}")
+        else:
+            template_path = self._sw.GetUserPreferenceStringValue(SW_PREF_DEFAULT_TEMPLATE_DRAWING)
+            if not template_path or not os.path.isfile(template_path):
+                template_path = self._find_template("drawing", size)
+            if not template_path:
+                raise SolidWorksError(
+                    "No valid drawing template found. Set one in SolidWorks or pass template=<path>; "
+                    "list_drawing_templates shows the installed ones."
+                )
+        drawing = binding.wrap(
+            self._sw.NewDocument(template_path, DWG_PAPER_SIZES[size], 0.0, 0.0), self._mod.IModelDoc2)
         if drawing is None:
-            raise SolidWorksError(f"SolidWorks could not start a drawing from the template '{template}'.")
+            raise SolidWorksError(f"SolidWorks could not start a drawing from the template '{template_path}'.")
         try:
             sheets = binding.wrap(drawing, self._mod.IDrawingDoc)
-            if not sheets.Create1stAngleViews2(part_path):
+            create_views = sheets.Create1stAngleViews2 if first_angle else sheets.Create3rdAngleViews2
+            if not create_views(part_path):
                 raise SolidWorksError("SolidWorks could not place the front, top and right views.")
             iso = binding.wrap(sheets.CreateDrawViewFromModelView3(part_path, self._isometric_view_name(),
                                                                    0.24, 0.16, 0.0), self._mod.IView)
             if iso is None:
                 raise SolidWorksError("SolidWorks could not place the isometric view.")
             iso.UseSheetScale = True
-            # DuplicateDims True leaves out repeats: each dimension in one view
+            # DuplicateDims True leaves out repeats: each dimension in one view.
             # On 2019 the annotation import occasionally comes back empty when
             # the freshly created views have not finished updating. Rebuild and
             # retry rather than returning a blank drawing; DuplicateDims keeps
@@ -6306,7 +6444,14 @@ class SolidWorksSession(AssemblyToolsMixin, MatePlannerMixin):
             while view is not None:
                 views.append(view.GetName2())
                 view = binding.wrap(view.GetNextView(), self._mod.IView)
-            scale = binding.wrap(sheets.GetCurrentSheet(), self._mod.ISheet).GetProperties2()[2:4]
+            sheet = binding.wrap(sheets.GetCurrentSheet(), self._mod.ISheet)
+            if scale is not None:
+                properties = list(sheet.GetProperties2())
+                ratio = Fraction(scale).limit_denominator(1000)
+                properties[2], properties[3] = ratio.numerator, ratio.denominator
+                properties[4] = bool(first_angle)
+                sheet.SetProperties2(*properties)
+            actual_scale = sheet.GetProperties2()[2:4]
             abs_path = os.path.abspath(path)
             self._write_via_saveas3(abs_path, drawing)
         finally:
@@ -6314,7 +6459,9 @@ class SolidWorksSession(AssemblyToolsMixin, MatePlannerMixin):
             # so the title it started with no longer closes it (verified)
             self._sw.CloseDoc(drawing.GetTitle())
         return {"ok": True, "path": abs_path, "bytes": os.path.getsize(abs_path), "views": views,
-                "dimensions": len(dimensions), "scale": f"{scale[0]:g}:{scale[1]:g}"}
+                "dimensions": len(dimensions), "scale": f"{actual_scale[0]:g}:{actual_scale[1]:g}",
+                "template": template_path, "paper_size": size,
+                "projection": "first-angle" if first_angle else "third-angle"}
 
     # --- assemblies -----------------------------------------------------------
     #
@@ -6750,17 +6897,49 @@ class SolidWorksSession(AssemblyToolsMixin, MatePlannerMixin):
 
     def _mate_trouble(self, mate) -> dict | None:
         """What is wrong with a mate: the error SolidWorks flags, or a face or
-        edge it lost without one (a mate entity left without its reference)."""
+        edge it lost without one (a mate entity left without its reference).
+
+        On 2024 a lost external reference can be reported as native code 51
+        (swSketchErrorExtRefFail) instead of MateBroken (48, "a face or edge it
+        used is gone"). Normalize that case to 48 with `solidworks_code=51` and
+        keep a genuine native 51 whose references are intact. 2019 keeps its
+        existing legacy mapping.
+        """
         code, warning = self._error_code(mate)
-        if code:
-            return self._error_entry(code, warning)
-        details = binding.wrap(mate.GetSpecificFeature2(), self._mod.IMate2)
-        if details is None or mate.IsSuppressed():  # suppressed, it holds nothing on purpose
+        if self._legacy_signatures():
+            if code:
+                return self._error_entry(code, warning)
+            details = binding.wrap(mate.GetSpecificFeature2(), self._mod.IMate2)
+            if details is None or mate.IsSuppressed():  # suppressed, it holds nothing on purpose
+                return None
+            entities = [binding.wrap(details.MateEntity(i), self._mod.IMateEntity2)
+                        for i in range(details.GetMateEntityCount())]
+            if any(entity is None or entity.Reference is None for entity in entities):
+                return {"code": None, "warning": False, "cause": "broken: a face or edge it used is gone"}
             return None
-        entities = [binding.wrap(details.MateEntity(i), self._mod.IMateEntity2) for i in range(details.GetMateEntityCount())]
-        if any(entity is None or entity.Reference is None for entity in entities):
-            return {"code": None, "warning": False, "cause": "broken: a face or edge it used is gone"}
-        return None
+        try:
+            details = binding.wrap(mate.GetSpecificFeature2(), self._mod.IMate2)
+        except pythoncom.com_error:
+            details = None
+        if details is None or mate.IsSuppressed():
+            return self._error_entry(code, warning) if code else None
+        inspection_error = None
+        try:
+            entities = [binding.wrap(details.MateEntity(i), self._mod.IMateEntity2)
+                        for i in range(details.GetMateEntityCount())]
+            missing_reference = any(entity is None or entity.Reference is None for entity in entities)
+        except pythoncom.com_error as exc:
+            missing_reference = True
+            inspection_error = str(exc)
+        if missing_reference:
+            trouble = {"code": 48, "warning": False, "cause": FEATURE_ERRORS[48]}
+            if code:
+                trouble["solidworks_code"] = code
+                trouble["solidworks_cause"] = FEATURE_ERRORS.get(code, f"SolidWorks error {code}")
+            if inspection_error is not None:
+                trouble["inspection_error"] = inspection_error
+            return trouble
+        return self._error_entry(code, warning) if code else None
 
     def _refuse_broken_mates(self) -> None:
         """Stepping a joint while a mate is broken lets the parts it should hold
