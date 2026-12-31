@@ -61,7 +61,7 @@ SolidWorks MCP 是一个通过 COM 驱动**本机正在运行的 SOLIDWORKS** �
 
 ### 2.1 Windows 便携版（无需安装 Python）
 
-Release 会提供 `solidworks-mcp-<major.minor.patch>-win64.zip`：解压后运行 `solidworks-mcp.exe`（同目录带 `_internal`），内置 Python 与全部依赖。
+GitHub Releases 提供 `solidworks-mcp-<major.minor.patch>-win64.zip`：解压后运行 `solidworks-mcp.exe`（同目录带 `_internal`），内置 Python 与全部依赖。
 
 - **本地命令（stdio，默认）**：Agent 软件的 MCP 配置选择“本地命令”，命令填 `solidworks-mcp.exe` 的绝对路径，参数留空。
 - **统一 URL（Streamable HTTP）**：双击 `start-http.cmd`，在支持远程 MCP 的 Agent 软件中选 URL，填
@@ -82,22 +82,22 @@ Release 会提供 `solidworks-mcp-<major.minor.patch>-win64.zip`：解压后运�
 
 ## 3. 获取代码并编译产物
 
-本项目是纯 Python 包，构建产物为 **wheel（`.whl`）和源码包（`.tar.gz`）**，不是独立 `.exe`。
+本项目是纯 Python 包，Python 包构建产物为 **wheel（`.whl`）和源码包（`.tar.gz`）**；Windows 免安装便携 EXE 由独立脚本打包，见 [2.1 Windows 便携版](#21-windows-便携版无需安装-python)。
 
-### 3.1 克隆 AtomGit 主分支
+### 3.1 克隆 GitHub 主分支
 
 ```powershell
-git clone https://atomgit.com/summerwindow741/SolidWorks-MCP.git
+git clone https://github.com/fcf147/SolidWorks-MCP.git
 cd SolidWorks-MCP
 git checkout main
 ```
 
-如果已有本地目录，直接进入 `SolidWorks-MCP-2019` 即可。
+AtomGit 同步镜像：`https://atomgit.com/summerwindow741/SolidWorks-MCP.git`。如果已有本地目录，直接进入仓库目录即可。
 
 ### 3.2 准备环境并安装开发依赖
 
 ```powershell
-cd D:\Desktop\solidworks-auto\SolidWorks-MCP-2019
+cd C:\path\to\SolidWorks-MCP
 uv venv .venv --python 3.11
 uv pip install --python .venv\Scripts\python.exe -e ".[dev]"
 ```
@@ -171,7 +171,7 @@ uv build --out-dir dist
 [`integrations/agent-plugin/`](integrations/agent-plugin/README.md)。它可以：
 
 - 创建独立的运行时环境 `%LOCALAPPDATA%\solidworks-mcp\venv` 并安装本仓库的 2019 适配版 MCP（不需要使用上游 PyPI 包）；
-- 为 **DSH** 生成可直接通过 **Plugins → Add plugin** 加载的 MCP Connection Bundle（按需加载 98 个工具，不一次性占满上下文）；
+- 为 **DSH** 生成可直接通过 **Plugins → Add plugin** 加载的 MCP Connection Bundle（按需加载 110 个工具，不一次性占满上下文）；
 - 为 **WorkBuddy / CodeBuddy / OpenCode / Claude Desktop / Cursor** 写入 MCP 配置：保留其它服务器、修改前自动备份、重复执行幂等、遇到同名冲突默认不覆盖；
 - 可选 `--with-skills` 将 Agent 安装技能复制到 WorkBuddy/CodeBuddy/OpenCode 的全局技能目录，让 Agent 自己完成安装和排查。
 
@@ -286,7 +286,7 @@ claude mcp add solidworks -- "D:\Desktop\solidworks-auto\SolidWorks-MCP-2019\.ve
 - **每次建模都返回测量值**：体积、质量、包围盒等；建议每一步都用手算或目标尺寸校验结果，再继续下一步。
 - **关闭文档不会保存**：`close_part` 不保存；需要保留时先 `export` 或 `save_part` / `save_assembly`。
 - **报错设计为显式失败**：错误会返回 `{ok: false, error: ...}` 并说明原因，而不是静默生成错误几何。
-- **MCP 传输**：服务器使用 stdio，不需要另行监听端口；客户端通过启动子进程与服务器通信。
+- **MCP 传输**：支持 stdio（客户端启动子进程）与 Streamable HTTP（`solidworks-mcp.exe --transport streamable-http`，默认 `http://127.0.0.1:8765/mcp`，可选 Bearer 令牌）；Legacy 客户端也可用 SSE。
 
 ### 5.2 自然语言使用示例
 
@@ -424,9 +424,9 @@ FeatureWorks 工具只对**导入的无历史实体（BaseBody）**做特征识�
 
 ---
 
-## 7. MCP 工具总览（108 个）
+## 7. MCP 工具总览（110 个）
 
-> 完整参数、返回值和逐项说明见英文 [README.md](README.md) 的 Tools 章节；AI 通过 `solidworks://guide` 资源还能读取建模指南。下面按类别列出全部工具及用途。
+> 完整参数、返回值和逐项说明可通过 MCP `tools/list` 查看；AI 通过 `solidworks://guide` 资源还能读取建模指南。下面按类别列出全部工具及用途。
 
 ### 7.1 状态、文档与基础建模（28 个）
 
@@ -478,7 +478,7 @@ FeatureWorks 工具只对**导入的无历史实体（BaseBody）**做特征识�
 - `add_shell`：抽壳
 - `set_dimension`：修改驱动尺寸后重建并重新测量
 
-### 7.3 测量、检查、外观与文件操作（28 个）
+### 7.3 测量、检查、外观与文件操作（29 个）
 
 - `slice_mesh`：对 STL/3MF 网格切片
 - `compare_with_mesh`：与参考网格对比截面
@@ -501,6 +501,7 @@ FeatureWorks 工具只对**导入的无历史实体（BaseBody）**做特征识�
 - `export`：导出 STEP/STL/IGES/Parasolid/3MF
 - `screenshot`：保存 PNG/JPG/TIF 截图
 - `make_drawing`：生成 PDF 或可编辑 `.slddrw` 工程图
+- `list_drawing_templates`：列出本机可用的工程图模板（含纸张规格）
 - `close_part` / `save_part` / `open_part`：关闭/保存/打开或导入零件
 
 ### 7.4 配置与自定义属性（7 个）
@@ -513,7 +514,7 @@ FeatureWorks 工具只对**导入的无历史实体（BaseBody）**做特征识�
 - `set_custom_property`：设置自定义属性（text/number/double/yesno/date）
 - `delete_custom_property`：删除自定义属性
 
-### 7.5 装配体（26 个）
+### 7.5 装配体（27 个）
 
 - `new_assembly`：新建装配体
 - `open_assembly`：打开装配体或导入 STEP/IGES/Parasolid 装配体
@@ -529,6 +530,7 @@ FeatureWorks 工具只对**导入的无历史实体（BaseBody）**做特征识�
 - `query_mate_candidates`：世界坐标跨组件贴合/同轴/定向/距离候选（只读）
 - `plan_mates_for_current_pose`：只读候选计划与覆盖缺口
 - `apply_mate_plan`：按已审阅计划或显式配合保位提交（默认不保存）
+- `apply_mate_candidates`：应用 `query_mate_candidates` 中已审阅的配合候选
 - `replace_component`：替换组件
 - `set_component_transform`：移动/旋转组件
 - `add_mate`：添加配合
@@ -589,13 +591,20 @@ FeatureWorks 工具只对**导入的无历史实体（BaseBody）**做特征识�
 
 完整测试套件包含大量真实 SolidWorks 操作，耗时较长；日常改代码优先跑快速单元测试和对应模块的定向实机测试，不要无意义地反复全量跑。完整历史记录见 [Docs/SW2019-test-report.txt](Docs/SW2019-test-report.txt)。
 
+2024 SP5 / 当前发布版验证记录（详见 [Docs/SW2024-test-report.txt](Docs/SW2024-test-report.txt)）：
+
+- 2024 SP5 真机 `--selftest`：15/15 通过
+- 离线回归：481 passed（`python -m pytest -q -m "not solidworks"`）
+- Streamable HTTP / Bearer 鉴权 / 110 工具列表 / 真实 `get_status` 已验证
+- Windows 便携 ZIP 解压后的 EXE：真机 selftest 15/15、stdio 与 HTTP 模式均通过
+
 ---
 
 ## 10. 参与贡献与许可证
 
-- 本仓库维护地址：[AtomGit summerwindow741/SolidWorks-MCP](https://atomgit.com/summerwindow741/SolidWorks-MCP)（默认 `main` 为 2019 适配版）
+- GitHub 仓库与发布页：[fcf147/SolidWorks-MCP](https://github.com/fcf147/SolidWorks-MCP)
+- AtomGit 同步镜像：[summerwindow741/SolidWorks-MCP](https://atomgit.com/summerwindow741/SolidWorks-MCP)
 - 上游仓库：[hjbaard/SolidWorks-MCP](https://github.com/hjbaard/SolidWorks-MCP)
-- GitHub 分支：[feature/solidworks-2019-support](https://github.com/fcf147/SolidWorks-MCP/tree/feature/solidworks-2019-support)
 - 基于上游做了什么、验证范围和已知限制：[FORK_NOTES.md](FORK_NOTES.md)、[Docs/SW2019.md](Docs/SW2019.md)
 - 许可证：MIT（见 [LICENSE](LICENSE)）
 
