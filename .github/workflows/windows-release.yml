@@ -1,0 +1,41 @@
+name: Windows portable release
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  windows-portable:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.2.0
+      - name: Install dependencies and PyInstaller
+        run: |
+          uv venv .venv --python 3.12
+          uv pip install --python .venv\Scripts\python.exe -e ".[dev]" pyinstaller
+      - name: Unit tests
+        run: .venv\Scripts\python.exe -m pytest -q -m "not solidworks"
+      - name: Build EXE folder and portable ZIP
+        run: .venv\Scripts\python.exe scripts\build_windows_release.py
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: solidworks-mcp-windows-portable
+          path: |
+            dist/solidworks-mcp-*-win64.zip
+            dist/solidworks-mcp/solidworks-mcp.exe
+            dist/SHA256SUMS.txt
+            dist/release-info.json
+      - name: Attach ZIP and checksums to the release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" \
+            dist/solidworks-mcp-*-win64.zip dist/SHA256SUMS.txt dist/release-info.json --clobber
