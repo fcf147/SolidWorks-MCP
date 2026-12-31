@@ -113,9 +113,11 @@ def test_custom_properties_at_document_and_configuration_scope(part):
 
     config = part.set_custom_property("Finish", "Anodized", configuration="Tall")
     assert config["scope"] == "configuration" and config["configuration"] == "Tall"
-    assert part.list_custom_properties("Tall")["properties"] == [
-        {"name": "Finish", "type": "text", "value": "Anodized", "resolved": "Anodized"}
-    ]
+    # A localized default template can carry its own configuration property
+    # (2024's GB template has an empty 说明); assert on the one written here.
+    config_props = {p["name"]: p for p in part.list_custom_properties("Tall")["properties"]}
+    assert config_props["Finish"] == {"name": "Finish", "type": "text", "value": "Anodized", "resolved": "Anodized"}
+    assert all(name == "Finish" or prop["value"] == "" for name, prop in config_props.items())
     assert part.list_custom_properties()["count"] == 5, "configuration properties stay separate"
 
     deleted = part.delete_custom_property("Rev")
