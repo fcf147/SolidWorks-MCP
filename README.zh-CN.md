@@ -1,12 +1,12 @@
-# SolidWorks MCP（SOLIDWORKS 2019 适配版）
+# SolidWorks MCP（SOLIDWORKS 2019 / 2024 适配版）
 
 [English](README.md) | **简体中文**
 
-> 本仓库是 [hjbaard/SolidWorks-MCP](https://github.com/hjbaard/SolidWorks-MCP) 的下游适配版本，重点适配 **SOLIDWORKS 2019 SP5（major 27 / 类型库 v27.0）**，同时保留上游较新版本的兼容分支。本版本的维护仓库是 [AtomGit: summerwindow741/SolidWorks-MCP](https://atomgit.com/summerwindow741/SolidWorks-MCP)，默认分支 `main` 就是 2019 适配版。
+> 本仓库是 [hjbaard/SolidWorks-MCP](https://github.com/hjbaard/SolidWorks-MCP) 的下游适配版本，**同时兼容并实机验证 SOLIDWORKS 2019 SP5（major 27 / 类型库 v27.0）与 SOLIDWORKS 2024 SP5（major 32 / 类型库 v32.0）**，同时保留上游较新版本的兼容分支。本版本的维护仓库是 [AtomGit: summerwindow741/SolidWorks-MCP](https://atomgit.com/summerwindow741/SolidWorks-MCP)，默认分支 `main`。
 
 SolidWorks MCP 是一个通过 COM 驱动**本机正在运行的 SOLIDWORKS** 的 MCP（Model Context Protocol）服务器。AI 客户端（Claude、Cursor、Cherry Studio 或其他支持 MCP 的客户端）可以调用它创建参数化零件与装配体、修改尺寸、测量体积/质量/包围盒、导出 STEP/STL/3MF 或截图，并在每一步根据测量结果自我校验。
 
-当前版本：`0.22.0+sw2019.3`，共 **98 个 MCP 工具**。
+当前版本：`0.23.0+sw2019.2024.1`，共 **110 个 MCP 工具**。
 
 ---
 
@@ -15,6 +15,7 @@ SolidWorks MCP 是一个通过 COM 驱动**本机正在运行的 SOLIDWORKS** �
 完整说明见 [FORK_NOTES.md](FORK_NOTES.md) 和 [Docs/SW2019.md](Docs/SW2019.md)，这里列出重点：
 
 - **SOLIDWORKS 2019 API 兼容**：读取已安装版本的 typelib；适配 `GetErrorCode2`、`GetObjectByPersistReference3` 的 2019 参数签名、mate 错误码 51、2019 的材料查询和方程接口差异。
+- **SOLIDWORKS 2024 SP5 兼容**：按运行版本加载对应类型库（v27/v32）；修复 2024 升级后默认模板路径失效导致 STEP/IGES/Parasolid `LoadFile4` 报 error 1（导入时临时使用真实模板并恢复用户设置）；忽略导入件中的文件夹特征（`ConfigTableFolder`）；2024 配合丢面原生错误码 51 归一为 MateBroken(48)；工程图自动寻找有效模板（含 GB A0-A4）并支持纸张/投影/比例；版本显示为 `2024 SP5`。
 - **无人值守运行修复**：连接时关闭“输入尺寸数值”弹窗，并在正常退出时恢复；修复已关闭文档的 COM 清理异常；图纸标注导入失败时重试。
 - **配置与自定义属性**：新增 7 个工具，支持独立/派生配置、激活/删除配置、文档级和配置级自定义属性；`insert_component` 可指定配置；状态查询返回当前配置。
 - **FeatureWorks 特征识别**：新增 `recognize_features`、`recognize_feature_interactive`、`create_recognized_features`，支持导入体（BaseBody）的自动/交互特征识别与创建；处理了 2019 首次调用预热、晚绑定类型不匹配、内部特征名等差异。
@@ -28,7 +29,7 @@ SolidWorks MCP 是一个通过 COM 驱动**本机正在运行的 SOLIDWORKS** �
 | 项目 | 要求 |
 |---|---|
 | 操作系统 | Windows 10/11（COM 仅 Windows） |
-| SOLIDWORKS | 本版本实机验证：**SOLIDWORKS Premium 2019 SP5 中文版**；需已安装、已授权并**保持运行** |
+| SOLIDWORKS | 本版本实机验证：**SOLIDWORKS Premium 2019 SP5 中文版** 与 **SOLIDWORKS 2024 SP5（32.5.0）中文版**；需已安装、已授权并**保持运行** |
 | Python | 3.11 或更高（推荐安装 [uv](https://docs.astral.sh/uv/getting-started/installation/)） |
 | 模板 | 零件模板需为 **Y-up**（SOLIDWORKS 2019 没有 Z-up 模板）；请把 Y-up 零件模板设为默认模板 |
 | MCP 客户端 | Claude Code / Claude Desktop / Cursor / Cherry Studio 等支持 stdio MCP 的客户端 |
@@ -76,8 +77,8 @@ uv build --out-dir dist
 成功后 `dist\` 中会出现类似文件：
 
 ```text
-dist\solidworks_mcp-0.22.0+sw2019.3-py3-none-any.whl
-dist\solidworks_mcp-0.22.0+sw2019.3.tar.gz
+dist\solidworks_mcp-0.23.0+sw2019.2024.1-py3-none-any.whl
+dist\solidworks_mcp-0.23.0+sw2019.2024.1.tar.gz
 ```
 
 - wheel 是 `py3-none-any` 纯 Python 包；在 Windows 上安装时会自动拉取 `pywin32`、`comtypes`、`mcp`。
@@ -89,13 +90,13 @@ dist\solidworks_mcp-0.22.0+sw2019.3.tar.gz
 方式 A（推荐，安装到项目虚拟环境）：
 
 ```powershell
-uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mcp-0.22.0+sw2019.3-py3-none-any.whl"
+uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mcp-0.23.0+sw2019.2024.1-py3-none-any.whl"
 ```
 
 方式 B（直接用 pip）：
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install --force-reinstall "dist\solidworks_mcp-0.22.0+sw2019.3-py3-none-any.whl"
+.\.venv\Scripts\python.exe -m pip install --force-reinstall "dist\solidworks_mcp-0.23.0+sw2019.2024.1-py3-none-any.whl"
 ```
 
 安装后检查版本与命令：
@@ -105,7 +106,7 @@ uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mc
 .\.venv\Scripts\solidworks-mcp.exe --help
 ```
 
-预期看到版本 `0.22.0+sw2019.3`。
+预期看到版本 `0.23.0+sw2019.2024.1`。
 
 > **注意**：不要直接 `uvx solidworks-mcp` 期待得到本适配版——那会从 PyPI 下载上游官方 `solidworks-mcp`，不包含本仓库的 2019/FeatureWorks 修改。请使用本仓库源码、本仓库构建的 wheel，或将 wheel 放到共享目录使用。
 
