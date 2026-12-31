@@ -8,6 +8,8 @@
 [![Glama MCP server](https://glama.ai/mcp/servers/fcf147/SolidWorks-MCP/badges/score.svg)](https://glama.ai/mcp/servers/fcf147/SolidWorks-MCP)
 [![Listed in Awesome MCP Servers](https://sagargupta.online/awesome-mcp-servers/badge.svg)](https://github.com/Sagargupta16/awesome-mcp-servers)
 [![License: MIT](https://img.shields.io/github/license/fcf147/SolidWorks-MCP)](https://github.com/fcf147/SolidWorks-MCP/blob/main/LICENSE)
+
+<!-- mcp-name: io.github.fcf147/solidworks-mcp -->
 [![MCP](https://img.shields.io/badge/MCP-110%20tools-6f42c1)](https://github.com/fcf147/SolidWorks-MCP)
 [![SOLIDWORKS](https://img.shields.io/badge/SOLIDWORKS-2019%20%7C%202024-e4393a)](https://github.com/fcf147/SolidWorks-MCP)
 [![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)](https://github.com/fcf147/SolidWorks-MCP/releases/latest)
