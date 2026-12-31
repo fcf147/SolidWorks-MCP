@@ -52,7 +52,7 @@ python integrations\agent-plugin\install.py install --client auto
 
 ```powershell
 python integrations\agent-plugin\install.py install --client auto `
-  --wheel "dist\solidworks_mcp-0.23.0+sw2019.2024.1-py3-none-any.whl"
+  --wheel "dist\solidworks_mcp-0.24.0+sw2019.2024.2-py3-none-any.whl"
 ```
 
 指定客户端示例：
@@ -157,7 +157,7 @@ python integrations\agent-plugin\install.py status
 ## 8. 已验证范围与限制（如实说明）
 
 - 安装器的配置合并、DSH Bundle 生成、幂等/冲突/卸载逻辑由自动化单元测试覆盖（不需要 SOLIDWORKS，也不修改真实用户配置）。
-- 生成的 DSH Bundle 已在本机 DSH profile 中加载并验证：`include:mcp-server-solidworks`（`@deepseek-ai/dsh-mcp-manager/server`）与 `include:solidworks-plugin` 均为 `active`，`mcp__solidworks__get_status` 返回 `connected: true`、`server_version: 0.23.0+sw2019.2024.1`，插件页 `plugins.bundle.config` 槽位出现 `@local/solidworks-mcp-2019`，`/solidworks` 系列命令与更新检查 RPC 已在模拟上下文中逐项执行。
+- 生成的 DSH Bundle 已在本机 DSH profile 中加载并验证：`include:mcp-server-solidworks`（`@deepseek-ai/dsh-mcp-manager/server`）与 `include:solidworks-plugin` 均为 `active`，`mcp__solidworks__get_status` 返回 `connected: true`、`server_version: 0.24.0+sw2019.2024.2`，插件页 `plugins.bundle.config` 槽位出现 `@local/solidworks-mcp-2019`，`/solidworks` 系列命令与更新检查 RPC 已在模拟上下文中逐项执行。
 - 浏览器端真实渲染（连接器页签、插件详情页的按钮与能力清单）受当前会话未登录 Web GUI 的限制，未做截图级视觉核验；可通过 `cordis_inspect` 的实时槽位与服务端激活状态确认注册无误。
 - WorkBuddy 的 `%USERPROFILE%\.workbuddy\mcp.json`、`mcpServers` 格式与 Windows 路径来自官方/第三方 WorkBuddy MCP 文档；OpenCode 使用当前 V2 文档的 `mcp.servers` 格式。安装器会生成配置，但本机未同时运行这些客户端进行端到端连接验证。
 - 实际使用 MCP 仍需要本机 SOLIDWORKS 2019 已安装、已授权并正在运行；FeatureWorks 是可选许可。
