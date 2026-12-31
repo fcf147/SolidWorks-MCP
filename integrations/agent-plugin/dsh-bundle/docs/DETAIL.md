@@ -1,6 +1,6 @@
 # SolidWorks 2019 MCP plugin capabilities
 
-This plugin registers the local **SOLIDWORKS 2019/2024 MCP** server (`solidworks-mcp 0.23.0+sw2019.2024.1`, **108 tools**) as a managed `@deepseek-ai/dsh-mcp-manager/server` row. After activation, **Plugins → Connectors → Custom MCP servers** lists a `solidworks` server whose status, switch, and connection probe are managed by DSH.
+This plugin registers the local **SOLIDWORKS 2019/2024 MCP** server (`solidworks-mcp 0.24.0+sw2019.2024.2`, **110 tools**) as a managed `@deepseek-ai/dsh-mcp-manager/server` row. After activation, **Plugins → Connectors → Custom MCP servers** lists a `solidworks` server whose status, switch, and connection probe are managed by DSH.
 
 ## Slash commands
 
@@ -18,13 +18,13 @@ Tools use `toolLoading: on-demand`: ask the model to call `mcp__solidworks__load
 
 The plugin's own page provides:
 
-- A searchable, grouped catalog of all 108 MCP tools with Chinese and English descriptions;
+- A searchable, grouped catalog of all 110 MCP tools with Chinese and English descriptions;
 - **Check for updates** comparing local versions against the upstream AtomGit repository;
 - **Upgrade now** updating the plugin bundle and the MCP service runtime together (fetch source → reinstall isolated venv → regenerate DSH bundle → restart MCP connection).
 
 Upstream repository: <https://atomgit.com/summerwindow741/SolidWorks-MCP>
 
-## MCP tool categories (108)
+## MCP tool categories (110)
 
 ### 1. Connection and documents (15)
 `get_status`, `new_part`, `list_documents`, `activate_document`, `close_part`, `save_part`, `open_part`, `rebuild`, `list_configurations`, `add_configuration`, `activate_configuration`, `delete_configuration`, `list_custom_properties`, `set_custom_property`, `delete_custom_property`
