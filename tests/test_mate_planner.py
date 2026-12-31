@@ -191,7 +191,9 @@ def test_query_plan_and_apply_distance_candidate(assembly, blocks):
     assert hits, f"expected a 60 mm distance candidate, got {c['candidates'][:3]}"
     cand = hits[0]
     assert cand["overlap_approximate"] is True
-    assert cand["faces"][0]["face"].startswith("pid:") and cand["faces"][0]["persistent_id"]
+    assert cand["faces"][0]["face"].startswith("swref:") and cand["faces"][0]["selector_kind"] == "swref"
+    assert cand["faces"][0]["persistent_id"]
+    assert cand["candidate_id"] in c["candidate_ids"]
 
     plan = assembly.plan_mates_for_current_pose(anchor=a, exclude_from_auto_mates=["不存在的件"])
     assert plan["ok"] is False  # unknown component names are refused
