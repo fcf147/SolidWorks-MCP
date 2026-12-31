@@ -2,10 +2,11 @@
 
 [简体中文](README.zh-CN.md) | **English**
 
-> **SOLIDWORKS 2019 downstream fork:** the maintained version is on
+> **SOLIDWORKS 2019 and 2024 downstream fork:** the maintained version is on
 > [AtomGit `main`](https://atomgit.com/summerwindow741/SolidWorks-MCP). See the
-> [Chinese README](README.zh-CN.md) for build and usage instructions, and
-> [FORK_NOTES.md](FORK_NOTES.md) / [Docs/SW2019.md](Docs/SW2019.md) for the full
+> [Chinese README](README.zh-CN.md) for build and usage instructions,
+> [Docs/SW2019.md](Docs/SW2019.md) and [Docs/SW2024.md](Docs/SW2024.md) for the
+> live-verified release matrices, and [FORK_NOTES.md](FORK_NOTES.md) for the full
 > list of changes against upstream. A cross-client agent installer and DSH
 > MCP bundle live in [`integrations/agent-plugin/`](integrations/agent-plugin/README.md).
 
