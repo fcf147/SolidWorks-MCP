@@ -1,0 +1,85 @@
+SolidWorks MCP — SOLIDWORKS 2024 SP5 compatibility verification
+================================================================
+Date: 2026-12-31
+Server: 0.23.0+sw2019.2024.1 (source under D:\Desktop\solidworks-auto\SolidWorks-MCP-2019\src)
+SOLIDWORKS: 2024 SP5, revision 32.5.0, Chinese (simplified) UI
+Python: 3.12.14, pywin32 312, mcp 1.30.0
+COM runtime: C:\Users\Administrator\AppData\Local\solidworks-mcp\venv
+(the repo .venv is the offline-test environment; live runs used the managed COM runtime)
+
+1. Built-in selftest BEFORE fixes
+   solidworks-mcp 0.22.0+sw2019.3 selftest
+   SOLIDWORKS 2024 (revision 32.5.0), language chinese-simplified
+   part template: (none set) / actually ...\SOLIDWORKS 2024\templates\零件.prtdot (missing)
+   assembly template: ...\装配体.asmdot (missing)
+   14 of 15 checks passed
+   FAIL STEP export and import: SolidWorks could not import ... (error 1, no reason given)
+   (installed templates are gb_part.prtdot / gb_assembly.asmdot / gb_a0..a4.drwdot)
+
+2. Built-in selftest AFTER fixes (final source)
+   solidworks-mcp 0.23.0+sw2019.2024.1 selftest
+   SOLIDWORKS 2024 (revision 32.5.0), language chinese-simplified
+   ok block 40x20x10, fully defined sketch: 8000.000 mm3
+   ok change a dimension (depth 10 -> 25): 20000.000 mm3
+   ok through hole: 7717.257 mm3
+   ok blind hole in a side face: 7937.168 mm3
+   ok fillet the vertical edges: 7965.664 mm3
+   ok cylinder (revolve): 6283.185 mm3
+   ok Hole Wizard: ISO M3 clearance hole: 7909.208 mm3, diameter 3.4 mm
+   ok thread M10x1.5 (Thread feature): removed 267.969 mm3 (ISO groove 267.966)
+   ok material 6061 Alloy: 2700 kg/m3
+   ok mirror a hole about the Right plane: 12000.884 mm3
+   ok engrave text (sketch text and fonts): letters 6.554 mm2
+   ok delete a feature: 8000.000 mm3
+   ok STL export: 684 bytes
+   ok STEP export and import: 8000.000 mm3
+   ok new assembly: 装配体...
+   15 of 15 checks passed.
+
+3. Live integration subset on 2024 (pytest via managed COM runtime)
+   Files: test_assembly.py, test_assembly_state.py, test_placement.py,
+          test_documents.py, test_import.py, test_drawing.py, test_text.py,
+          test_equations.py, test_config_and_properties.py
+   Selected by -m solidworks: 85 tests.
+   First run: 84 passed, 1 failed
+     test_custom_properties_at_document_and_configuration_scope:
+     our temporary change made new_part pick gb_part.prtdot explicitly; its
+     template custom properties leaked into a fresh document (count 28, expected 0).
+   Fix: reverted new_part/new_assembly to their original selection (NewPart/
+        NewAssembly fallback); _find_template is used only for LoadFile4's
+        temporary default repair and drawing template selection.
+   Re-run after fix:
+     test_custom_properties... + test_drawing.py: 6 passed in 20.25s
+     (after making property assertion tolerate an empty 说明 property that the
+      2024 GB template carries in configuration scope)
+   Earlier fixed failures in the same subset:
+     - test_mate_planner integration assertion updated for swref short selectors
+       and candidate ids (intentional earlier fix).
+     - test_a_mate_whose_face_is_gone_says_so: 2024 list_components returned
+       native 51; now assembly_tools.list_components and get_constraint_status
+       route modern 51 through _mate_trouble; normalized 48 + solidworks_code 51.
+       Re-run passed.
+   STEP/IGES/Parasolid part import + STEP assembly import: passed (test_import.py).
+   Broken mate regression: passed.
+
+4. Drawing fallback probe on 2024
+   list_drawing_templates: 6 GB templates (A0, A1, A2, A3, A4, A4P) found under
+     C:\ProgramData\SOLIDWORKS\SOLIDWORKS 2024\templates; duplicates from the
+     SolidWorks/SOLIDWORKS spelling roots are removed by normcase(abspath).
+   make_drawing(A4 default): ok, 22837 bytes PDF, template gb_a4.drwdot,
+     paper_size A4, projection first-angle, scale 1:2, 4 views, 3 dimensions
+   make_drawing(template=gb_a3, paper_size=A3, first_angle=False, scale=0.25):
+     ok, 22836 bytes PDF, template gb_a3.drwdot, paper_size A3,
+     projection third-angle, scale 1:4, 4 views, 3 dimensions
+
+5. Offline tests
+   tests/test_sw2024_compat.py + test_compat.py + test_logic.py: 318 passed.
+   Final full pure suite (pytest -q -m "not solidworks"): 475 passed, 381 deselected in 131.57s.
+   Note: test_cli_install_status_unregister_end_to_end was made to pass
+   --install-dir under tmp_path so it never touches the real managed runtime state.
+
+6. SOLIDWORKS 2019 status
+   Not re-run live on this machine after it was upgraded to 2024.
+   Legacy paths remain gated by compat.legacy_signatures() (major <= 27) and
+   pinned by tests/test_sw2024_compat.py; see Docs/SW2019-test-report.txt for the
+   earlier live 2019 SP5 results.
