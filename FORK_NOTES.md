@@ -32,7 +32,7 @@ compatibility (major revision 32, type-library version 32.0) is documented in
   first/third-angle projection and scale; it falls back to a real installed
   template (GB set when present) when the preference is empty/invalid.
   `list_drawing_templates` reports what is installed.
-- Version: MCP `0.24.0+sw2019.2024.2`, 110 tools.
+- Version: MCP `0.24.1+sw2019.2024.2`, 110 tools.
 
 ### 1. SOLIDWORKS 2019 API compatibility
 

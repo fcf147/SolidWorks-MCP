@@ -3,7 +3,13 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.24.1+sw2019.2024.2] — 2027-01-02
+
+### Changed
+- Refreshed fork documentation and aligned `server.json` MCP Registry metadata
+  with the `io.github.fcf147/solidworks-mcp` identity.
+- Version metadata aligned across `pyproject.toml`, `__init__.py` and
+  `server.json`; rebuilt the Windows portable EXE/ZIP release.
 
 ### Removed
 - Retired the cross-client agent installer and the DSH plugin bundle
