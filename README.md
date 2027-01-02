@@ -18,7 +18,7 @@
 
 SolidWorks MCP is a Model Context Protocol (MCP) server that drives **the copy of SOLIDWORKS already running on your machine** through COM. AI clients such as Claude, Cursor, Cherry Studio or any other MCP-capable client can create parametric parts and assemblies, change dimensions, measure volume/mass/bounding boxes, export STEP/STL/3MF files or screenshots, and self-check each step against the measured result.
 
-Current version: `0.24.1+sw2019.2024.2` with **110 MCP tools**.
+Current version: `0.24.2` with **110 MCP tools**. The fork's Python distribution is published on PyPI as `solidworks-mcp-fcf147` (upstream owns `solidworks-mcp`).
 
 ## 🚀 Windows quick start
 
@@ -116,8 +116,8 @@ uv build --out-dir dist
 On success, `dist\` contains files such as:
 
 ```text
-dist\solidworks_mcp-0.24.1+sw2019.2024.2-py3-none-any.whl
-dist\solidworks_mcp-0.24.1+sw2019.2024.2.tar.gz
+dist\solidworks_mcp_fcf147-0.24.2-py3-none-any.whl
+dist\solidworks_mcp_fcf147-0.24.2.tar.gz
 ```
 
 - The wheel is a pure-Python `py3-none-any` package; installing it on Windows pulls `pywin32`, `comtypes` and `mcp`.
@@ -129,13 +129,13 @@ dist\solidworks_mcp-0.24.1+sw2019.2024.2.tar.gz
 Option A (recommended, install into the project venv):
 
 ```powershell
-uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mcp-0.24.1+sw2019.2024.2-py3-none-any.whl"
+uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mcp_fcf147-0.24.2-py3-none-any.whl"
 ```
 
 Option B (plain pip):
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install --force-reinstall "dist\solidworks_mcp-0.24.1+sw2019.2024.2-py3-none-any.whl"
+.\.venv\Scripts\python.exe -m pip install --force-reinstall "dist\solidworks_mcp_fcf147-0.24.2-py3-none-any.whl"
 ```
 
 Verify the version and command:
@@ -145,9 +145,9 @@ Verify the version and command:
 .\.venv\Scripts\solidworks-mcp.exe --help
 ```
 
-Expected version: `0.24.1+sw2019.2024.2`.
+Expected version: `0.24.2`.
 
-> **Note:** do not run `uvx solidworks-mcp` expecting this fork — that downloads the upstream PyPI package and does not include the 2019/FeatureWorks changes here. Use this repository's source or wheel.
+> **Note:** the fork is published on PyPI as `solidworks-mcp-fcf147`. With uv, run `uvx --from solidworks-mcp-fcf147 solidworks-mcp`; installing the upstream `solidworks-mcp` package does not include the 2019/FeatureWorks changes here.
 
 ### 3.5 Version synchronization rules (for future releases)
 

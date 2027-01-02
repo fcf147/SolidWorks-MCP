@@ -3,8 +3,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "solidworks-mcp"
-version = "0.24.1+sw2019.2024.2"
+name = "solidworks-mcp-fcf147"
+version = "0.24.2"
 description = "MCP server that drives a local SolidWorks instance over COM for parametric part modelling."
 readme = "README.md"
 requires-python = ">=3.11"

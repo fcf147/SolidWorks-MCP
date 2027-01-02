@@ -7,12 +7,12 @@
     "url": "https://github.com/fcf147/SolidWorks-MCP",
     "source": "github"
   },
-  "version": "0.24.1+sw2019.2024.2",
+  "version": "0.24.2",
   "packages": [
     {
       "registryType": "pypi",
-      "identifier": "solidworks-mcp",
-      "version": "0.24.1+sw2019.2024.2",
+      "identifier": "solidworks-mcp-fcf147",
+      "version": "0.24.2",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

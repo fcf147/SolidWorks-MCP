@@ -238,12 +238,22 @@ def _version_of(distribution) -> str:
         return "not installed"
 
 
+def _project_metadata():
+    for distribution in ("solidworks-mcp-fcf147", "solidworks-mcp"):
+        try:
+            return importlib.metadata.metadata(distribution)
+        except importlib.metadata.PackageNotFoundError:
+            continue
+    return None
+
+
 def _report_hint() -> None:
-    entries = importlib.metadata.metadata("solidworks-mcp").get_all("Project-URL") or []
+    metadata = _project_metadata()
+    entries = (metadata.get_all("Project-URL") if metadata is not None else None) or []
     urls = dict(entry.split(", ", 1) for entry in entries)
     print("Please report the result, whether it worked or not:")
     print(f"{urls['Issues']}/new?template=compatibility.yml" if "Issues" in urls
-          else "on the project's issue tracker (this install's metadata has no link: reinstall solidworks-mcp)")
+          else "on the project's issue tracker (this install's metadata has no link: reinstall solidworks-mcp-fcf147)")
 
 
 def main(sw) -> int:

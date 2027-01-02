@@ -16,7 +16,7 @@
 
 SolidWorks MCP 是一个通过 COM 驱动**本机正在运行的 SOLIDWORKS** 的 MCP（Model Context Protocol）服务器。AI 客户端（Claude、Cursor、Cherry Studio 或其他支持 MCP 的客户端）可以调用它创建参数化零件与装配体、修改尺寸、测量体积/质量/包围盒、导出 STEP/STL/3MF 或截图，并在每一步根据测量结果自我校验。
 
-当前版本：`0.24.1+sw2019.2024.2`，共 **110 个 MCP 工具**。
+当前版本：`0.24.2`，共 **110 个 MCP 工具**。本适配版的 Python 发行包以 `solidworks-mcp-fcf147` 发布到 PyPI（`solidworks-mcp` 名称属于上游）。
 
 ## 🚀 Windows 一键体验
 
@@ -120,8 +120,8 @@ uv build --out-dir dist
 成功后 `dist\` 中会出现类似文件：
 
 ```text
-dist\solidworks_mcp-0.24.1+sw2019.2024.2-py3-none-any.whl
-dist\solidworks_mcp-0.24.1+sw2019.2024.2.tar.gz
+dist\solidworks_mcp_fcf147-0.24.2-py3-none-any.whl
+dist\solidworks_mcp_fcf147-0.24.2.tar.gz
 ```
 
 - wheel 是 `py3-none-any` 纯 Python 包；在 Windows 上安装时会自动拉取 `pywin32`、`comtypes`、`mcp`。
@@ -133,13 +133,13 @@ dist\solidworks_mcp-0.24.1+sw2019.2024.2.tar.gz
 方式 A（推荐，安装到项目虚拟环境）：
 
 ```powershell
-uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mcp-0.24.1+sw2019.2024.2-py3-none-any.whl"
+uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mcp_fcf147-0.24.2-py3-none-any.whl"
 ```
 
 方式 B（直接用 pip）：
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install --force-reinstall "dist\solidworks_mcp-0.24.1+sw2019.2024.2-py3-none-any.whl"
+.\.venv\Scripts\python.exe -m pip install --force-reinstall "dist\solidworks_mcp_fcf147-0.24.2-py3-none-any.whl"
 ```
 
 安装后检查版本与命令：
@@ -149,9 +149,9 @@ uv pip install --python .venv\Scripts\python.exe --reinstall "dist\solidworks_mc
 .\.venv\Scripts\solidworks-mcp.exe --help
 ```
 
-预期看到版本 `0.24.1+sw2019.2024.2`。
+预期看到版本 `0.24.2`。
 
-> **注意**：不要直接 `uvx solidworks-mcp` 期待得到本适配版——那会从 PyPI 下载上游官方 `solidworks-mcp`，不包含本仓库的 2019/FeatureWorks 修改。请使用本仓库源码、本仓库构建的 wheel，或将 wheel 放到共享目录使用。
+> **注意**：本适配版在 PyPI 上的发行包名是 `solidworks-mcp-fcf147`。使用 uv 时请运行 `uvx --from solidworks-mcp-fcf147 solidworks-mcp`；直接安装上游 `solidworks-mcp` 不包含本仓库的 2019/FeatureWorks 修改。
 
 ### 3.5 版本号同步规则（以后发版时）
 

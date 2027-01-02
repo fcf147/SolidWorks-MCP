@@ -3,6 +3,21 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.24.2] — 2027-01-02
+
+Independent PyPI publishing under a fork-owned distribution name.
+
+### Changed
+- Renamed the Python distribution from `solidworks-mcp` to
+  `solidworks-mcp-fcf147` because the `solidworks-mcp` project on PyPI belongs
+  to upstream. The import package `solidworks_mcp` and the `solidworks-mcp`
+  console command are unchanged.
+- Switched to the public version `0.24.2` (PyPI rejects local `+` version
+  labels); `pyproject.toml`, `__init__.py` and `server.json` are aligned.
+- The GitHub Actions `Publish` workflow now authenticates to PyPI through
+  Trusted Publishing (`publish.yml`, environment `pypi`) for
+  `solidworks-mcp-fcf147`.
+
 ## [0.24.1+sw2019.2024.2] — 2027-01-02
 
 ### Changed
