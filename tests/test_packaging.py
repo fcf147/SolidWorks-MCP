@@ -44,3 +44,11 @@ def test_readme_carries_the_registry_ownership_marker():
         "the MCP Registry rejects the publish: the PyPI description (README.md) "
         "must contain 'mcp-name: <server name>'"
     )
+
+
+def test_registry_summary_fits_the_publish_validation_limit():
+    description = _server()["description"]
+
+    assert 0 < len(description) <= 100, (
+        "the MCP Registry rejects server.json descriptions longer than 100 characters"
+    )
