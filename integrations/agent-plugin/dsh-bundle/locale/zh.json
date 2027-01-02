@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "SolidWorks 2019/2024 MCP 插件",
-    "description": "将本机 SOLIDWORKS 2019/2024 MCP 服务器注册为托管 MCP 服务（在 插件 → 连接器 → 自定义 MCP 服务器 中可见，共 110 个 CAD 工具），提供 /solidworks 斜杠命令、插件页能力总览与更新检查/一键升级。先运行 integrations/agent-plugin/install.py 并保持 SOLIDWORKS 运行；工具按需加载：先用 mcp__solidworks__load_tools 加载，再调用 mcp__solidworks__get_status 检查连接。",
-    "detail": "docs/DETAIL.zh.md"
-  }
-}

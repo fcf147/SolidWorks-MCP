@@ -32,8 +32,7 @@ compatibility (major revision 32, type-library version 32.0) is documented in
   first/third-angle projection and scale; it falls back to a real installed
   template (GB set when present) when the preference is empty/invalid.
   `list_drawing_templates` reports what is installed.
-- Version: MCP `0.24.0+sw2019.2024.2`, DSH plugin `0.25.0+sw2019.2024.2`,
-  110 tools.
+- Version: MCP `0.24.0+sw2019.2024.2`, 110 tools.
 
 ### 1. SOLIDWORKS 2019 API compatibility
 
@@ -126,6 +125,9 @@ compatibility (major revision 32, type-library version 32.0) is documented in
   UTF-8 pipes on Chinese Windows.
 - `README.md`, `CHANGELOG.md`, `Docs/SW2019.md`, `src/solidworks_mcp/guide.md`
   and `Docs/SW2019-test-report.txt` document the changes, usage and limits.
+- Distribution: the former cross-client agent installer and DSH plugin bundle
+  were retired. Supported delivery is the portable Windows ZIP/EXE plus
+  standard MCP client configuration (stdio or Streamable HTTP).
 
 ## Verification status on 2019 SP5 (Chinese UI)
 

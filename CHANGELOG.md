@@ -3,6 +3,14 @@
 All notable changes to this project are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Removed
+- Retired the cross-client agent installer and the DSH plugin bundle
+  (`integrations/agent-plugin/`) together with their dedicated tests and
+  documentation. Distribution is now the portable Windows EXE/ZIP and standard
+  MCP client configuration over stdio or Streamable HTTP.
+
 ## [0.24.0+sw2019.2024.2] — 2026-12-31
 
 Distribution and remote MCP transport.

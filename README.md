@@ -73,6 +73,7 @@ GitHub Releases provide `solidworks-mcp-<major.minor.patch>-win64.zip`: extract 
 - **LAN access:** double-click `start-http-lan.cmd`; the script generates a random Bearer token and displays the URL. In the agent enter `http://<this-PC-IP>:8765/mcp` and choose Bearer token auth. A fixed token is also supported through `SOLIDWORKS_MCP_HTTP_TOKEN` or `--token`. Non-loopback binds without a token are refused; `/healthz` is a public health check.
 - Legacy clients can use `--transport sse` (default `/sse`); HTTPS can be provided by a reverse proxy or with `--ssl-certfile` / `--ssl-keyfile`.
 - The ZIP contains `README.txt` (Chinese quickstart) and `examples/` with per-mode configuration samples. Rebuild with `python scripts/build_windows_release.py` (creates the EXE folder, ZIP and `SHA256SUMS.txt`).
+- The former cross-client agent installer and DSH plugin bundle are no longer shipped. The portable ZIP and standard MCP client configuration are the supported distribution.
 
 > Extract to a normal user directory such as `C:\Tools\solidworks-mcp` or `D:\Desktop\solidworks-mcp`; do not run the EXE directly from inside DSH's restricted workspace, whose ACL may block local COM activation by pywin32.
 
@@ -162,27 +163,6 @@ Then run:
 .\.venv\Scripts\python.exe -m pytest tests\test_packaging.py -q
 uv build --out-dir dist
 ```
-
-### 3.6 One-click cross-client installation: Agent plugin (DSH / WorkBuddy / CodeBuddy / OpenCode etc.)
-
-The repository ships a cross-client installer and reusable Agent Skill under [`integrations/agent-plugin/`](integrations/agent-plugin/README.md). It can:
-
-- Create an isolated runtime at `%LOCALAPPDATA%\solidworks-mcp\venv` and install this repository's 2019/2024-compatible MCP (not the upstream PyPI package);
-- Generate a DSH MCP Connection Bundle loadable through **Plugins → Add plugin** (110 tools, loaded on demand instead of filling the context at once);
-- Write MCP config for **WorkBuddy / CodeBuddy / OpenCode / Claude Desktop / Cursor**: keeps other servers, backs up before editing, is idempotent and does not overwrite conflicting entries by default;
-- With optional `--with-skills`, copy the Agent installation skill into the WorkBuddy/CodeBuddy/OpenCode global skill directories so an agent can install and troubleshoot it.
-
-Inspect status and preview before installing:
-
-```powershell
-python integrations\agent-plugin\install.py status
-python integrations\agent-plugin\install.py install --client auto --dry-run
-python integrations\agent-plugin\install.py install --client auto
-```
-
-`--client auto` registers detected clients and always generates the DSH bundle (default `%LOCALAPPDATA%\solidworks-mcp\dsh-solidworks-mcp`). In DSH, load that folder via **Plugins → Add plugin**, or let the DSH agent install it with `plugin_manager` `install_bundle`. Then call `mcp__solidworks__load_tools`, followed by `mcp__solidworks__get_status` to verify.
-
-For all options (project scope `--scope project`, `--wheel`, `--force`, `--no-install`, `unregister --remove-runtime`, etc.) and per-client paths, see the [Agent plugin README](integrations/agent-plugin/README.md).
 
 ---
 
